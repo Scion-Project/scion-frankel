@@ -71,6 +71,14 @@ Honest odds of the whole picture the first time: **low, under one in ten**; the 
 ARMv9.2 features were checked as far as QEMU can show (`-cpu max`: pointer authentication, BTI, MTE, SVE, SME on; XNU 8796 ran to SpringBoard
 with no fix needed), which says nothing about Google's cores. **SpringBoard cannot come out of `xnu-frankel.img`**: the system image is 2.5 GB.
 
+**The panel's brightness** (only once `xnu-frankel.img` shows the kernel's own lines; not in the files above). Make an image with
+`lga_panel=1` among its boot-arguments (`mkimage.sh` takes them after its options): the log's `lga_panel:` lines give the DSI host's
+identity, the panel's power mode, its identity bytes (0xDA, 0xDB, 0xDC: which panel and revision) and the brightness the boot loader set.
+Nothing is sent to the panel but reads. If the power mode has bits 4 and 2 set, a second image with `lga_panel=2 lga_panel_brightness=40`
+should leave the screen visibly dimmer, and one with `=220` brighter, the log reading back the DBV it sent. Without `lga_panel_kind=` it
+stays inside the range both of Google's frankel panels take (DBV 184 to 3427). Written and host-tested in scion-kernel
+(`drivers/display/panel/hakios.lga_panel.c`, docs/pixel10-bringup.md "The panel's brightness"), never run on a phone.
+
 **`xnu-frankel-ufs-look.img`** and **`xnu-frankel-ufs.img`**: the same screen, and in the log the lines `ufs: own: lga:` (the host's top-level
 registers, which M-PHY firmware ABL loaded, the multi circular queue bit), then either `not used: <why>` (the driver found the host down or
 in a state it does not take: it stops there and nothing was sent) or NOP IN, the partition table (`ufs: own: userdata LUN 0 ...`) and, with
