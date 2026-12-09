@@ -1,6 +1,13 @@
 <!-- SPDX-License-Identifier: MIT-0 -->
 # Pixel 10 first test: one page
 
+> ## Not now: the owner's decision (9 December 2026)
+> The owner's Pixel 10 is his daily phone, and he has decided **not to unlock it**. Nothing on this page is planned for it.
+> The Christmas plan is the route that needs no unlock and no wipe: iOS as a virtual machine under Android's own hypervisor,
+> on the locked phone, in [Scion's docs/CHRISTMAS-PIXEL10.md](https://github.com/Scion-Project/scion/blob/main/docs/CHRISTMAS-PIXEL10.md).
+> This page stays as the plan for the day this route is chosen: on a **second-hand Pixel 10** bought for it (the cleanest way),
+> or on this phone after a deliberate decision to wipe it. "Before you decide" below says what an unlock costs.
+
 **Read this before anything.** Nothing here has ever run on a Pixel 10. The images are made to run from RAM and write nothing to the
 phone (a build-time audit refuses any path to storage: `audit-image.py`, `socs/lga/shim/audit.py`), but they have not been seen on a phone,
 and the phone needs an **unlocked boot loader.**
@@ -10,7 +17,44 @@ and the phone needs an **unlocked boot loader.**
 > or back up first and accept that what `adb` cannot copy is gone. OEM unlocking must be allowed first (Settings, Developer options);
 > a carrier-locked phone may not offer it. An unlocked phone shows a warning screen at every start.
 
+## Before you decide (what an unlock costs, from Google's documents and the phone's own behaviour)
+
+**Can this phone be unlocked at all?** On the phone: Settings > System > Developer options > **OEM unlocking**. If the switch is
+grey ("Connect to the internet or contact your carrier"), the phone cannot be unlocked: phones sold locked by some carriers (in
+the US, Verizon's above all) never allow it. With `adb`: `adb shell getprop ro.oem_unlock_supported` must be `1`, and
+`adb shell getprop sys.oem_unlock_allowed` is `1` once the switch is on. Turning the switch on only allows the unlock: it unlocks and wipes nothing by itself (turn it off again if you decide against).
+
+**What the unlock wipes, and what does not come back.** `fastboot flashing unlock` makes the phone do a factory reset
+(AOSP, "Lock and unlock the bootloader": the device "should perform a factory data reset to prevent unauthorized data access").
+- Back up first: photos and videos (Google Photos backup finished, or copied to the Mac), WhatsApp/Signal chats (their own
+  backups; Signal's needs its passphrase written down), files in Downloads and Documents, the Scion app's VMs (`files/vm`,
+  `files/ios165`: rebuilt from your IPSW rather than copied).
+- **Gone unless moved first:** authenticator apps' codes (Google Authenticator: export to another phone; others: their own
+  transfer, or the recovery codes of every account they protect); **eSIM profiles** (the carrier must issue a new one, or move
+  it in Settings to another phone first); passkeys stored only on this phone (Google Password Manager's synced ones come back
+  after sign-in); Google Wallet's cards (re-added and re-verified by each bank); app data of apps that do not back up.
+- **Changed while it is unlocked:** a yellow warning screen at every start ("The bootloader is unlocked and software integrity
+  cannot be guaranteed"); Play Integrity's strong verdict fails, so **Google Wallet's tap-to-pay stops**, and many banking,
+  some streaming (Widevine L3, lower resolution) and some game apps refuse to run or work less; nothing about this is
+  fixable by this project, which does not spoof integrity.
+- **Locking again** (`fastboot flashing lock`) wipes once more. Lock only with Google's own factory image on the phone
+  (below, Recovery): locking with anything else on it can leave a phone that does not start.
+- **Anti-rollback.** Google's factory-image page: the May 2026 update for the Pixel 10 family raised the boot loader's
+  anti-rollback version; after it, older Android 16 builds cannot be flashed and booted. Use only the factory image of the
+  build the phone already runs, or a newer one ([developers.google.com/android/images](https://developers.google.com/android/images),
+  or Google's [Android Flash Tool](https://flash.android.com)).
+
+**What must never be done** on this route: `fastboot flash` of anything except `userdata` (only if you chose to, below);
+`fastboot erase`, `format` or `oem` commands (other than `oem uart enable` for the serial log); flashing `bootloader`, `radio`,
+`boot`, `init_boot`, `vendor_boot`, `vbmeta` or any other partition; `fastboot flashing lock` with a non-stock image on the
+phone; any tool that offers to bypass verified boot, root the phone, or "fix" Play Integrity.
+
 ## Files (on the build machine, `~/s9/p10/`; `SHA256SUMS`)
+
+**State on 9 December:** these were built on 6 November from branches that have since been merged (scion-kernel
+`p10/dc9x00-findings`), before the panel's brightness driver (8 December). On the build machine only the two probes and an
+older `xnu-frankel.img` (`old/`) are still there. Rebuild all of them from main (`mkimages.sh` beside them) before this route
+is used; none has been rebuilt for the decision above.
 
 | File | What it is | Takes |
 |---|---|---|
@@ -128,9 +172,9 @@ fastboot flash userdata system.apfs          # the one exception to "never fastb
 fastboot reboot                              # Android finds no file system there and offers to reset: say yes, or stay in fastboot
 ```
 
-To get Android's `userdata` back afterwards: `fastboot erase userdata` (or `fastboot -w`), or "Wipe data" in recovery, then restart. (From
-Android or recovery with a root shell, `dd` of the image onto `/dev/block/by-name/userdata` with it unmounted does the same; production builds give no
-such shell and it is not needed.) Note the partition's name on the phone: it is `userdata`, with that spelling; the kernel's log lists the
+To get Android's `userdata` back afterwards: "Wipe data/factory reset" in recovery (from fastboot: Recovery mode, then at the
+"No command" screen hold Power and press Volume-up once), then restart; or Google's factory image for the phone's build
+(Android Flash Tool), which wipes as well. Not `fastboot erase`: it is on the list of what this route never runs. Note the partition's name on the phone: it is `userdata`, with that spelling; the kernel's log lists the
 partition table it read.
 
 ## Getting the log out
@@ -145,5 +189,8 @@ include them; unverified). Whether the RAM survives the restart is itself one of
 - The probes restart the phone by themselves (~20 s); `xnu-frankel.img` returns after 120 s and the UFS images after 120 s (look) and 600 s (`-cold` too, unless it hangs: hold Power). A restart goes **back to Android**: nothing was written.
 - Stuck, black or frozen: hold **Power** 10 to 20 s until it restarts. It starts Android.
 - Still in fastboot after a `fastboot boot`: the image was refused. `fastboot reboot`. Nothing has changed on the phone.
-- To lock again later: `fastboot flashing lock` (**wipes again**). Not needed for the test.
-- Do not run `fastboot flash`, `erase`, `format` or `oem` anything except what is above (`flash userdata` of the system image only if you chose to, and the `erase userdata` that undoes it).
+- **Back to stock and locked**, when the tests are over: Google's factory image for the build the phone runs (or newer:
+  anti-rollback, above), with [Android Flash Tool](https://flash.android.com) in Chrome on the Mac, which can also re-lock at
+  the end; or by hand, the factory image's `flash-all.sh`, then `fastboot flashing lock` (**wipes again**) only after Android
+  from that image has started once. Never lock with anything but Google's image on the phone.
+- Do not run `fastboot flash`, `erase`, `format` or `oem` anything except what is above (`flash userdata` of the system image only if you chose to; recovery's wipe undoes it).
