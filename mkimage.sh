@@ -7,7 +7,7 @@
 # ramoops RAM (0x95400000) and restarts the phone.
 #
 #   devices/frankel/mkimage.sh [-o xnu-frankel.img] [-k kernel] [-r root.apfs] [-s SECS] [-q] [-f BASE,W,H,STRIDE] [-K] [-P HOLD]
-#                              [-U STEP [-H | -F FW]] [-C] [boot-args...]
+#                              [-U STEP [-H | -F FW]] [-C] [-I] [boot-args...]
 #
 # -K: the shim starts a frame of the command-mode panel at each stage and each console line (scion.kick=1: README.md, "Display"),
 # and the kernel's frame kicker (lga_kick=30: a frame every 33 ms, each write logged, the frame counter read back) takes over from it.
@@ -19,6 +19,7 @@
 # goes into the payload (README.md, "Storage"); for a phone whose ABL leaves the host down, after -U 1 and -H have said so.
 # audit-image.py --ufs-ro refuses any image whose command line or configuration could write to the storage.
 # -C: all eight cores (cpus=8 bootcpu=7 core0=2), through the shim's PSCI.
+# -I: iOS 27 (FRANKEL, MACHINE_CONFIG=FRANKEL): adds adt_layer=s9, uses cpus=8 for -C, and with -U 5 uses rd=ufsroot0 ufs_root=userdata.
 # -P HOLD: the display probe instead of the run: the shim alone, no loader, kernel or root; it paints four bands over about
 # eight seconds, kicks one frame with -K, holds the picture HOLD seconds and restarts the phone (scion-soc-lga's README).
 #
@@ -36,14 +37,17 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 cd "$ROOT"
 OUT= K=$ROOT/hakios-kernel RD=$ROOT/userland/root.apfs SECS=120 VERBOSE=-v FB=
-PROBE= KICK= UFS= H8= CORES= FW=
-while getopts o:k:r:s:qf:KP:U:HCF: opt; do
+PROBE= KICK= UFS= H8= CORES= FW= IOS27=
+while getopts o:k:r:s:qf:KP:U:HCF:I opt; do
 	case $opt in
 	o) OUT=$OPTARG ;; k) K=$OPTARG ;; r) RD=$OPTARG ;; s) SECS=$OPTARG ;; q) VERBOSE= ;; f) FB=$OPTARG ;; K) KICK=scion.kick=1 ;; P) PROBE=$OPTARG ;;
-	U) UFS=$OPTARG ;; H) H8=ufs_native_h8exit=1 ;; C) CORES="cpus=8 bootcpu=7 core0=2" ;; F) FW=$OPTARG ;;
-	*) sed -n 2,24p "$0"; exit 2 ;;
+	U) UFS=$OPTARG ;; H) H8=ufs_native_h8exit=1 ;; C) CORES=1 ;; F) FW=$OPTARG ;; I) IOS27=1 ;;
+	*) sed -n 2,25p "$0"; exit 2 ;;
 	esac
 done
+if [ -n "$CORES" ]; then
+	if [ -n "$IOS27" ]; then CORES="cpus=8"; else CORES="cpus=8 bootcpu=7 core0=2"; fi
+fi
 shift $((OPTIND - 1))
 abs() { case "$1" in /*) echo "$1" ;; *) echo "$START/$1" ;; esac; }
 [ -n "$OUT" ] || OUT=$ROOT/xnu-frankel${UFS:+-ufs}.img
@@ -73,11 +77,15 @@ if [ -n "$UFS" ]; then
 	grep -q '^CONFIG_HAKIOS_UFS=y' .config 2>/dev/null || {
 		echo "mkimage.sh: -U needs a kernel made with make frankel_ufs_defconfig (and -k for it)" >&2; exit 1; }
 	ARGS="ufs_native=4 ufs_native_soc=lga ufs_native_ro=1 ufs_native_step=$UFS${H8:+ $H8}${FW:+ ufs_native_cold=1}${CORES:+ $CORES}${ARGS:+ $ARGS}"
-	[ "$UFS" -lt 5 ] || ARGS="$ARGS system_apfs=ufs_userdata"
+	if [ "$UFS" -ge 5 ]; then
+		if [ -n "$IOS27" ]; then ARGS="$ARGS rd=ufsroot0 ufs_root=userdata"
+		else ARGS="$ARGS system_apfs=ufs_userdata"; fi
+	fi
 	[ -z "$KICK" ] || ARGS="$ARGS lga_kick=30"
 elif [ -n "$CORES$KICK" ]; then
 	ARGS="$CORES${KICK:+ lga_kick=30}${ARGS:+ $ARGS}"
 fi
+[ -z "$IOS27" ] || ARGS="adt_layer=s9${ARGS:+ $ARGS}"
 if [ -z "$*" ] && [ -z "$UFS" ]; then
 	# the arguments of the configuration made here, which must be this phone's (make frankel_defconfig)
 	grep -q '^CONFIG_DEVICE="frankel"' .config 2>/dev/null || {

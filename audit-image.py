@@ -33,7 +33,7 @@ STORAGE_NAME = re.compile(r'ufs|ufs_\w+|nufs\w*|block\w*|blk\w*|partition\w*|fas
 WRITE_SYMBOLS = re.compile(r'^CONFIG_(UFS_WRITE|UFS_NATIVE_WRITE|UFS_NATIVE_TEST|UFS_NATIVE_BENCH|UFS_NATIVE_SOAK|VAR_HFS|VAR_STORE|'
                            r'VAR_SAVE_MS|APFS_WRITE_PATH|\w*PERSIST\w*)=', re.M)
 UFS_RO_ARGS = {'ufs_native': {'4'}, 'ufs_native_soc': {'lga'}, 'ufs_native_ro': {'1'}, 'ufs_native_step': {str(i) for i in range(1, 6)},
-               'ufs_native_h8exit': {'1'}, 'ufs_native_cold': {'1'}, 'system_apfs': {'ufs_userdata'}}
+               'ufs_native_h8exit': {'1'}, 'ufs_native_cold': {'1'}, 'system_apfs': {'ufs_userdata'}, 'ufs_root': {'userdata'}}
 UFS_RO_REQUIRED = ('ufs_native', 'ufs_native_soc', 'ufs_native_ro')
 
 
