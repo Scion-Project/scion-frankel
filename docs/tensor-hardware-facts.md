@@ -68,7 +68,8 @@ A's port keeps the phone's calibration and identity data out of its repository a
 device's identity. Scion's rule is the same and stricter: the driver never writes the modem's stored data, never
 reports or alters an identity, and logs none.
 
-The Pixel 10's modem is reported as an Exynos 5400 on PCIe (unverified). To read from a frankel: the modem's node in
+The Pixel 10's modem is an Exynos 5400 on PCIe channel 0 by its own stock device tree
+([stock-device-tree-facts.md](stock-device-tree-facts.md)). To read from a frankel: the modem's node in
 the stock tree (shared memory layout, channel numbers, pins), the PCIe host it hangs on, the firmware's table of
 contents. The Tensor G5's PCIe host is not zuma's and needs its own driver first; the Wi-Fi chip needs the same host.
 
@@ -102,6 +103,10 @@ To read from a frankel: which UART, its clock, the power and wake pins and wheth
 firmware file's name.
 
 ## Haptics: Cirrus Logic CS40L26 (A)
+
+frankel's own chip is a CS40L27B at I2C address 0x43, by its stock device tree
+([stock-device-tree-facts.md](stock-device-tree-facts.md)); what follows is the CS40L26 of the earlier phones, the
+same driver family.
 
 A boosted haptic amplifier with a DSP, on I2C, driving a linear resonant actuator. Registers are 32-bit addresses and
 values, big-endian on the bus. The chip boots a ROM firmware that can already play built-in effects through a mailbox

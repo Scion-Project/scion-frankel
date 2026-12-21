@@ -130,6 +130,8 @@ Then `device.conf`: only what was seen is `works`.
 
 - [`docs/dual-boot.md`](docs/dual-boot.md): stock Android with Google's OTAs and iOS beside it on an unlocked phone: the
   boot chooser (built, in scion-soc-lga), the image (to do), and the two ways to give iOS storage, with what is untested.
+- [`docs/stock-device-tree-facts.md`](docs/stock-device-tree-facts.md): what the Pixel 10's own stock device tree says
+  about its keys, modem, PCIe hosts, Wi-Fi, Bluetooth, haptic chip, touch, GNSS, audio, display and GPU. Facts only.
 - [`docs/tensor-hardware-facts.md`](docs/tensor-hardware-facts.md): how the AoC, Trusty, the modem, Wi-Fi, Bluetooth and
   the haptic chip are reached on earlier Tensor phones, as other ports documented it: facts for our own drivers, no code.
 
