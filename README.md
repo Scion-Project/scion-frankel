@@ -152,5 +152,5 @@ Drivers, each written from the facts of Google's tree with a "Sources" comment, 
    identity-mapped for UFS in Google's tree).
 5. **Buttons** (GPIO keys; power on the PMIC), then **touch**: the FocalTech chip on the AOC's SPI, which the AP has to
    negotiate for with the AOC.
-6. PMIC rails through the CPM's mailbox, the battery (MAX77779), thermal, cpufreq, USB (DWC3 at 0x0C400000), the GPU
+6. PMIC rails through the CPM's mailbox, the battery (MAX77779), thermal, cpufreq, USB (DWC3 at 0x0C400000; as a device, `lga_usb=`: written, not run), the GPU
    (PowerVR), audio and the radios: each its own step.
