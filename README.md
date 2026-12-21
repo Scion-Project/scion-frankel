@@ -126,6 +126,13 @@ Each step on a phone whose data is expendable (above). Each says how you know it
 
 Then `device.conf`: only what was seen is `works`.
 
+## Dual boot, and what other ports found
+
+- [`docs/dual-boot.md`](docs/dual-boot.md): stock Android with Google's OTAs and iOS beside it on an unlocked phone: the
+  boot chooser (built, in scion-soc-lga), the image (to do), and the two ways to give iOS storage, with what is untested.
+- [`docs/tensor-hardware-facts.md`](docs/tensor-hardware-facts.md): how the AoC, Trusty, the modem, Wi-Fi, Bluetooth and
+  the haptic chip are reached on earlier Tensor phones, as other ports documented it: facts for our own drivers, no code.
+
 ## Next steps
 
 Drivers, each written from the facts of Google's tree with a "Sources" comment, in the order the porting guide gives:
