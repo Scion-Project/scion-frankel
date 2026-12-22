@@ -89,6 +89,10 @@ stock. So iOS updates itself, and the part that changes often stays out of the `
   chooser clears before acting on it, so a failed trial followed by a restart ends in Android.
 - A trial that hangs has to restart by itself: the SoC's watchdog has to be armed by the loader and fed by the kernel.
 
+- iOS's user data is shared by both sets, so a new kernel may write what the old one cannot read. It has happened once:
+  keychain items wrapped since xnu PR 196 do not open in a kernel from before it. A release that does this has to say
+  so, and keep to the old format until its set is marked good, or going back loses what was saved during the trial.
+
 It waits for: where iOS's data lives (above), the loader reading that space, writes to storage from XNU on this phone,
 Wi-Fi on this phone, and the watchdog. Updates never write Android's partitions, the modem's, or the secure firmware's.
 
