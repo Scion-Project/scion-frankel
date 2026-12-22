@@ -9,7 +9,7 @@
 
 ## The first evening, iOS 27's kernel (`first-images.sh`)
 
-`devices/frankel/first-images.sh KERNEL OUTDIR` builds six images that run from RAM and restart the phone by themselves. After the
+`devices/frankel/first-images.sh KERNEL OUTDIR` builds seven images that run from RAM and restart the phone by themselves. After the
 unlock and Android's setup, with USB debugging on and the phone on the Mac's cable, one line each, in this order:
 
 | `devices/frankel/run.sh IMAGE` | The question | Good | If not |
@@ -20,11 +20,12 @@ unlock and Android's setup, with USB debugging on and the phone on the Mac's cab
 | `4-cpm-look.img` | does the power controller answer (reads only) | `lga_cpm:` lines with version 2 | stop here: the next image needs it |
 | `5-usb.img` | the kernel's log and console over the cable, 5 minutes | the Mac shows a serial port, `1209:0001` | the log's `lga_usb:` lines name the step |
 | `6-storage-look.img` | did the boot loader leave the storage's controller running (its registers are read, nothing is sent to it) | `ufs: own: lga:` lines without `not used:` | the same lines say what is down: the log decides how iOS's storage is started |
+| `7-buttons.img` | do the power and volume keys read right; for 2 minutes press volume up, volume down and power in turn, briefly (hold none: a long Power press cuts the log) | `lga_keys: ... down` and `up` with the right name for each press, and no such lines while nothing is touched | `lga_keys:` lines say what each pad read at the start |
 
 They have a small root in RAM: process 1 says hello and waits. No iOS screen comes out of these. A picture is not needed for any of
 them but the first: the log is the result. Stop at the first one that fails and read its log before the next.
 What each switches: 1 to 3 start frames of the display the boot loader set up; 4 reads; 5 has the power controller switch the USB
-port's own power domains, clocks and resets; 6 reads. No voltage is set and nothing is written to storage by any of them.
+port's own power domains, clocks and resets; 6 and 7 read. No voltage is set and nothing is written to storage by any of them.
 
 **Read this before anything.** Nothing here has ever run on a Pixel 10. The images are made to run from RAM and write nothing to the
 phone (a build-time audit refuses any path to storage: `audit-image.py`, `socs/lga/shim/audit.py`), but they have not been seen on a phone,
