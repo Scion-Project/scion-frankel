@@ -59,10 +59,18 @@ def strip_comments(text):
     return re.sub(r'//[^\n]*', '', re.sub(r'/\*.*?\*/', '', text, flags=re.S))
 
 
+def ufs_file(tree, name):
+    """one file of the kernel's UFS driver, wherever under drivers/storage/ufs it is kept; there has to be exactly one"""
+    found = sorted((Path(tree) / 'drivers/storage/ufs').rglob(name))
+    if len(found) != 1:
+        sys.exit('audit-image: %d files named %s under %s/drivers/storage/ufs, not one: nothing can be said of this image' % (len(found), name, tree))
+    return found[0].read_text()
+
+
 def cold_source(tree):
     """ufs_native_cold's own file holds only what its lists say"""
     bad = []
-    src = strip_comments((Path(tree) / 'drivers/storage/ufs/hakios.ufshc.lga.h').read_text())
+    src = strip_comments(ufs_file(tree, 'hakios.ufshc.lga.h'))
     m = re.search(r'cold_allow\[\] = \{(.*?)\n\};', src, re.S)
     if not m or re.findall(r'\{ ([^}]*?) \}', m.group(1)) != COLD_ALLOW:
         bad.append('source: cold_allow[] is not the list audit-image.py knows')
@@ -103,10 +111,10 @@ def ufs_args(args):
 
 
 def ufs_source(tree):
-    src = (Path(tree) / 'drivers/storage/ufs/hakios.ufshc.c').read_text()
+    src = ufs_file(tree, 'hakios.ufshc.c')
     m = re.search(r'\{\s*\.name = "lga",.*?\n\t\},', src, re.S)
     if not m:
-        return ['source: no lga entry in drivers/storage/ufs/hakios.ufshc.c']
+        return ['source: no lga entry in hakios.ufshc.c']
     return [] if '.read_only = true' in m.group(0) else ['source: the lga entry of hakios.ufshc.c is not .read_only = true']
 
 
