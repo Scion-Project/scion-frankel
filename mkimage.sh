@@ -85,7 +85,8 @@ if [ -n "$UFS" ]; then
 elif [ -n "$CORES$KICK" ]; then
 	ARGS="$CORES${KICK:+ lga_kick=30}${ARGS:+ $ARGS}"
 fi
-[ -z "$IOS27" ] || ARGS="adt_layer=s9${ARGS:+ $ARGS}"
+# iOS 27's kernel restarts the phone itself after SECS too (the loader's own timer ends with the loader), and after a panic
+[ -z "$IOS27" ] || ARGS="adt_layer=s9 lga_restart_after=$SECS${ARGS:+ $ARGS}"
 if [ -z "$*" ] && [ -z "$UFS" ]; then
 	# the arguments of the configuration made here, which must be this phone's (make frankel_defconfig)
 	grep -q '^CONFIG_DEVICE="frankel"' .config 2>/dev/null || {

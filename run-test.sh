@@ -18,7 +18,7 @@ cat > "$T/bin/adb" <<'FAKE'
 F=$FAKE; echo "adb $*" >> "$F/calls"; st=$(cat "$F/state")
 LOG='shim: hello
 Darwin Kernel Version 25.5.0
-lga_exit: restart (PSCI 84000009)'
+lga_restart: restart (PSCI 84000009)'
 case "$1" in
 get-state) [ "$st" = android ] && echo device || { echo "error: no devices/emulators found" >&2; exit 1; } ;;
 devices) echo "List of devices attached"; [ "$st" = android ] && printf 'SERIAL123\tdevice\n'; [ -f "$F/second" ] && printf 'OTHER9\tdevice\n'; true ;;
@@ -93,7 +93,7 @@ suite() {
 	phone android frankel frankel yes ok direct; run "$T/good.img"
 	ok '[ "$(rc)" = 0 ]' "a run from Android ends well"
 	ok '[ "$(sent "adb reboot bootloader")" = 1 ] && [ "$(sent "fastboot boot $T/good.img")" = 1 ]' "one restart into fastboot, one boot of the image"
-	ok '[ "$(logs | wc -l | tr -d " ")" = 3 ] && logs | grep -q "lga_exit: restart"' "the log is the pstore file"
+	ok '[ "$(logs | wc -l | tr -d " ")" = 3 ] && logs | grep -q "lga_restart: restart"' "the log is the pstore file"
 	ok 'grep -q "^read directly" "$T"/runs/*/how.txt' "how.txt says it was read directly"
 	ok 'grep -q "  good.img$" "$T"/runs/*/image.sha256 && grep -q "^product: frankel" "$T"/runs/*/phone.txt' "the image's sum and the phone's facts are kept"
 	ok '! grep -rq SERIAL123 "$T/runs" && ! grep -q "getvar serialno\|getvar all" "$FAKE/calls"' "the serial number is neither asked for nor kept"

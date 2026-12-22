@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT-0
 # One run of an image on a Pixel 10, from RAM, and the run's log back: the loop for working on this port with a phone on
 # a cable. Android on the phone is not touched: the image is sent with `fastboot boot`, which runs it from RAM; the run
-# ends in a restart (the kernel's own: lga_exit_after=, or a panic's; or you holding Power), the phone starts Android
+# ends in a restart (the kernel's own: lga_restart_after=, or a panic's; or you holding Power), the phone starts Android
 # again, and this script takes the last run's console out of Android's pstore.
 #
 #   devices/frankel/run.sh [-d RUNS] [-w SECS] [-n] IMAGE
@@ -129,7 +129,7 @@ else
 	fi
 fi
 say "$(wc -l < "$LOG" | tr -d ' ') lines in $LOG ($(cat "$DIR/how.txt" | cut -d: -f1))"
-for mark in 'shim:' 'xnuloader' 'Darwin Kernel Version' 'lga_exit:' 'panic('; do
+for mark in 'shim:' 'xnuloader' 'Darwin Kernel Version' 'lga_restart:' 'panic('; do
 	c=$(grep -a -c -F "$mark" "$LOG" || true)
 	say "  $c line(s) with \"$mark\""
 done
