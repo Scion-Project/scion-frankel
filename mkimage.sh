@@ -19,7 +19,7 @@
 # goes into the payload (README.md, "Storage"); for a phone whose ABL leaves the host down, after -U 1 and -H have said so.
 # audit-image.py --ufs-ro refuses any image whose command line or configuration could write to the storage.
 # -C: all eight cores (cpus=8 bootcpu=7 core0=2), through the shim's PSCI.
-# -I: iOS 27 (FRANKEL, MACHINE_CONFIG=FRANKEL): adds adt_layer=s9, uses cpus=8 for -C, and with -U 5 uses rd=ufsroot0 ufs_root=userdata.
+# -I: iOS 27 (FRANKEL, MACHINE_CONFIG=FRANKEL): adds adt_layer=s9, lga_restart_after=SECS and the time now (sweetepoch=), uses cpus=8 for -C, and with -U 5 uses rd=ufsroot0 ufs_root=userdata.
 # -P HOLD: the display probe instead of the run: the shim alone, no loader, kernel or root; it paints four bands over about
 # eight seconds, kicks one frame with -K, holds the picture HOLD seconds and restarts the phone (scion-soc-lga's README).
 #
@@ -86,7 +86,7 @@ elif [ -n "$CORES$KICK" ]; then
 	ARGS="$CORES${KICK:+ lga_kick=30}${ARGS:+ $ARGS}"
 fi
 # iOS 27's kernel restarts the phone itself after SECS too (the loader's own timer ends with the loader), and after a panic
-[ -z "$IOS27" ] || ARGS="adt_layer=s9 lga_restart_after=$SECS${ARGS:+ $ARGS}"
+[ -z "$IOS27" ] || ARGS="adt_layer=s9 lga_restart_after=$SECS sweetepoch=$(date +%s)${ARGS:+ $ARGS}"
 if [ -z "$*" ] && [ -z "$UFS" ]; then
 	# the arguments of the configuration made here, which must be this phone's (make frankel_defconfig)
 	grep -q '^CONFIG_DEVICE="frankel"' .config 2>/dev/null || {
