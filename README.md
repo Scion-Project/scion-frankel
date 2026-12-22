@@ -151,7 +151,7 @@ Drivers, each written from the facts of Google's tree with a "Sources" comment, 
    host up is unknown.
    Read-only first, as on the POCO; PixOS's 6a lesson: DMA from the wrong RAM times out behind an IOMMU (here `inf_smmu`,
    identity-mapped for UFS in Google's tree).
-5. **Buttons** (GPIO keys; power on the PMIC), then **touch**: the FocalTech chip on the AOC's SPI, which the AP has to
-   negotiate for with the AOC.
+5. **Buttons** (GPIO keys; power on the PMIC), then **touch**: the FocalTech chip on the SPI bus it shares with the AOC (`lga_touch=`:
+   written, not run; the AP has the bus at the start and nothing runs on the AOC here).
 6. PMIC rails through the CPM's mailbox, the battery (MAX77779), thermal, cpufreq, USB (DWC3 at 0x0C400000; as a device, `lga_usb=`: written, not run), the GPU
    (PowerVR), audio and the radios: each its own step.
