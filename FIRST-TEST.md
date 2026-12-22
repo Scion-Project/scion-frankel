@@ -150,8 +150,9 @@ by itself on the phone. For a first look that sends nothing but reads, make an i
 (`mkimage.sh` takes them after its options): the log's `lga_panel:` lines give the DSI host's
 identity, the panel's power mode, its identity bytes (0xDA, 0xDB, 0xDC: which panel and revision) and the brightness the boot loader set.
 If the power mode has bits 4 and 2 set, a second image with `lga_panel_brightness=40`
-should leave the screen visibly dimmer, and one with `=220` brighter, the log reading back the DBV it sent. Without `lga_panel_kind=` it
-stays inside the range both of Google's frankel panels take (DBV 184 to 3427). Written and host-tested in scion-kernel
+should leave the screen visibly dimmer, and one with `=220` brighter, the log reading back the DBV it sent. A panel that
+does not say which of the two it is stays inside the range both of Google's frankel panels take (DBV 184 to 3427) and at the boot loader's rate; one that
+does is set to 120 Hz (`lga_panel_hz=0`: not). If the picture is wrong only once iOS draws, try `sweetfb_flip=0` (one buffer) first. Written and host-tested in scion-kernel
 (`drivers/display/panel/lga/hakios.lga_panel.c`, docs/pixel10-bringup.md "The panel"), never run on a phone.
 
 **`xnu-frankel-ufs-look.img`** and **`xnu-frankel-ufs.img`**: the same screen, and in the log the lines `ufs: own: lga:` (the host's top-level
