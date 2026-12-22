@@ -1,12 +1,11 @@
 <!-- SPDX-License-Identifier: MIT-0 -->
 # Pixel 10 first test: one page
 
-> ## Not now: the owner's decision (9 December 2026)
-> The owner's Pixel 10 is his daily phone, and he has decided **not to unlock it**. Nothing on this page is planned for it.
-> The Christmas plan is the route that needs no unlock and no wipe: iOS as a virtual machine under Android's own hypervisor,
-> on the locked phone, in [Scion's docs/CHRISTMAS-PIXEL10.md](https://github.com/Scion-Project/scion/blob/main/docs/CHRISTMAS-PIXEL10.md).
-> This page stays as the plan for the day this route is chosen: on a **second-hand Pixel 10** bought for it (the cleanest way),
-> or on this phone after a deliberate decision to wipe it. "Before you decide" below says what an unlock costs.
+> ## The decision (21 December 2026)
+> The owner unlocks this phone himself, keeps Google's own Android on it, and iOS runs beside it. Android's partitions are never
+> written: test images run from RAM with `fastboot boot`. The loop for one run, log included, is **`run.sh IMAGE`** (its head says
+> what it sends to the phone, and that it never flashes, erases, locks or picks a slot). A run of the iOS 27 kernel ends by itself:
+> after `-s` seconds (`lga_restart_after=`) or after a panic. Not seen on a phone yet.
 
 **Read this before anything.** Nothing here has ever run on a Pixel 10. The images are made to run from RAM and write nothing to the
 phone (a build-time audit refuses any path to storage: `audit-image.py`, `socs/lga/shim/audit.py`), but they have not been seen on a phone,
