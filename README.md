@@ -46,7 +46,7 @@ phone's: its configuration, its facts, its image script.
 | `configs/frankel_defconfig` | `#include common_defconfig`, `lga.config`, `frankel.config`: `make frankel_defconfig` |
 | `configs/frankel.config` | the phone's own: every common driver left out (they are Qualcomm's, Samsung's and QEMU's), no firmware, no storage |
 | `configs/frankel_ufs.config`, `frankel_ufs_defconfig` | the same with the kernel's own UFS driver for Google's host, **read only**, and Wi-Fi (`lga_wifi=`, off until asked for), whose firmware is read from the phone's own `/vendor`: `make frankel_ufs_defconfig` |
-| `first-images.sh` | the five images of the first evening, iOS 27's kernel, in the order to run them (FIRST-TEST.md) |
+| `first-images.sh` | the six images of the first evening, iOS 27's kernel, in the order to run them (FIRST-TEST.md) |
 | `mkimage.sh` | the boot image for one run (`-U STEP` the UFS route, `-F FW` its cold bring-up, `-C` eight cores, `-K` the frame kicker) |
 | `audit-image.py` | refuses an image with a write path to storage; `--ufs-ro` allows only the read-only UFS route and checks its command line, and `ufs_native_cold` against its own copy of that code's lists |
 | `ufs-phy-fw.py` | the UFS M-PHY firmware out of your factory image's `vendor_boot.img`, for `mkimage.sh -F`; never committed |
