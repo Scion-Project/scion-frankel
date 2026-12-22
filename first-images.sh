@@ -15,9 +15,10 @@
 #  4-cpm-look     the power controller asked for its state, nothing switched (lga_cpm=1)
 #  5-usb          the USB port switched on: the log and a console on the computer's serial port, 5 minutes
 #
+# hello_wait= keeps process 1 there until the timed restart: without it the run ends in the panic of its leaving.
 # wdt=-1 in all: XNU's own limits on masked interrupts are a phone's to measure first, not to panic on in its first run.
 set -eo pipefail
-[ $# = 2 ] || { sed -n 3,21p "$0"; exit 2; }
+[ $# = 2 ] || { sed -n 3,22p "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOP=$(cd "$HERE/../.." && pwd)
 abs() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
@@ -41,7 +42,7 @@ hdiutil detach -quiet "$R/mnt"
 xnu() {         # xnu NAME SECS ARGS...: one image of the kernel
 	name=$1 secs=$2
 	shift 2
-	"$HERE/mkimage.sh" -I -K -k "$K" -r "$R/root.dmg" -s "$secs" -o "$OUT/$name.img" rd=md0 wdt=-1 "$@"
+	"$HERE/mkimage.sh" -I -K -k "$K" -r "$R/root.dmg" -s "$secs" -o "$OUT/$name.img" rd=md0 wdt=-1 hello_wait=$((secs + 60)) "$@"
 }
 xnu 2-xnu-1cpu 60 cpus=1
 xnu 3-xnu-8cpu 60 cpus=8
