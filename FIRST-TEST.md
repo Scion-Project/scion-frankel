@@ -108,19 +108,21 @@ The panel shows the bands that were in memory when its last frame was sent:
 
 **`xnu-frankel.img`**: small bars at the top left, one per stage: **blue** the shim runs (MMU on, framebuffer found), **green** the payload is
 in RAM, **yellow** the loader is about to start. Under them, text: the shim's lines, the loader's banner (`platform frankel, GICv3`, `CurrentEL=1`),
-the kernel's start, then the kernel's own lines **if the frame kicker works** (`lga_kick:` lines in the log say what it wrote and whether the
-display controller's frame counter moved: "IT DID NOT MOVE" means a kick starts no frame). A stop shows where it stopped.
+the kernel's start, then the kernel's own lines **if the kernel's display driver starts frames** (the log's `lga_dpu:` lines say who the
+controller is and which layer was taken over; the `disp:` line every five seconds says how many frames were started, whether the frame counter
+and the panel's pulse were seen, and at what rate). A stop shows where it stopped.
 Honest odds of the whole picture the first time: **low, under one in ten**; the far end is mostly unknown (ABL's state, the SMMU, the kicker).
 ARMv9.2 features were checked as far as QEMU can show (`-cpu max`: pointer authentication, BTI, MTE, SVE, SME on; XNU 8796 ran to SpringBoard
 with no fix needed), which says nothing about Google's cores. **SpringBoard cannot come out of `xnu-frankel.img`**: the system image is 2.5 GB.
 
-**The panel's brightness** (only once `xnu-frankel.img` shows the kernel's own lines; not in the files above). Make an image with
-`lga_panel=1` among its boot-arguments (`mkimage.sh` takes them after its options): the log's `lga_panel:` lines give the DSI host's
+**The panel's brightness** (only once `xnu-frankel.img` shows the kernel's own lines; not in the files above). The panel's driver starts
+by itself on the phone. For a first look that sends nothing but reads, make an image with `lga_panel=1` among its boot-arguments
+(`mkimage.sh` takes them after its options): the log's `lga_panel:` lines give the DSI host's
 identity, the panel's power mode, its identity bytes (0xDA, 0xDB, 0xDC: which panel and revision) and the brightness the boot loader set.
-Nothing is sent to the panel but reads. If the power mode has bits 4 and 2 set, a second image with `lga_panel=2 lga_panel_brightness=40`
+If the power mode has bits 4 and 2 set, a second image with `lga_panel_brightness=40`
 should leave the screen visibly dimmer, and one with `=220` brighter, the log reading back the DBV it sent. Without `lga_panel_kind=` it
 stays inside the range both of Google's frankel panels take (DBV 184 to 3427). Written and host-tested in scion-kernel
-(`drivers/display/panel/hakios.lga_panel.c`, docs/pixel10-bringup.md "The panel's brightness"), never run on a phone.
+(`drivers/display/panel/hakios.lga_panel.c`, docs/pixel10-bringup.md "The panel"), never run on a phone.
 
 **`xnu-frankel-ufs-look.img`** and **`xnu-frankel-ufs.img`**: the same screen, and in the log the lines `ufs: own: lga:` (the host's top-level
 registers, which M-PHY firmware ABL loaded, the multi circular queue bit), then either `not used: <why>` (the driver found the host down or
