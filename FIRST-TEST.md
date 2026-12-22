@@ -9,8 +9,17 @@
 
 ## The first evening, iOS 27's kernel (`first-images.sh`)
 
-`devices/frankel/first-images.sh KERNEL OUTDIR` builds seven images that run from RAM and restart the phone by themselves. After the
-unlock and Android's setup, with USB debugging on and the phone on the Mac's cable, one line each, in this order:
+**Stable Android first.** The phone runs an Android beta, and going from a beta to the public build wipes it. So: unlock, go straight
+back to fastboot without setting Android up, flash Google's public build with the `flash-all` of its factory image (it wipes again and
+does not check which phone it talks to: only this phone on the cable), and only then set Android up. Sideloading the full OTA of the
+same build afterwards puts it in the other slot too. All of this is the owner's to do.
+
+**The log may not come back.** The one stored start log read from this phone (21 December) held no kernel lines from the start before
+it. Before the unlock, restart Android once and read `adb shell dumpsys dropbox --print SYSTEM_LAST_KMSG`. `run.sh` ends with 3 when
+the image was sent and Android came back but there is no log: not a failed run by itself, go by photographs of the screen.
+
+`devices/frankel/first-images.sh KERNEL OUTDIR` builds seven images that run from RAM and restart the phone by themselves. After
+Android's setup, with USB debugging on and the phone on the Mac's cable, one line each, in this order:
 
 | `devices/frankel/run.sh IMAGE` | The question | Good | If not |
 |---|---|---|---|
@@ -23,7 +32,7 @@ unlock and Android's setup, with USB debugging on and the phone on the Mac's cab
 | `7-buttons.img` | do the power and volume keys read right; for 2 minutes press volume up, volume down and power in turn, briefly (hold none: a long Power press cuts the log) | `lga_keys: ... down` and `up` with the right name for each press, and no such lines while nothing is touched | `lga_keys:` lines say what each pad read at the start |
 
 They have a small root in RAM: process 1 says hello and waits. No iOS screen comes out of these. A picture is not needed for any of
-them but the first: the log is the result. Stop at the first one that fails and read its log before the next.
+them but the first if the log comes back: then the log is the result. Stop at the first one that fails and read its log before the next.
 What each switches: 1 to 3 start frames of the display the boot loader set up; 4 reads; 5 has the power controller switch the USB
 port's own power domains, clocks and resets; 6 and 7 read. No voltage is set and nothing is written to storage by any of them.
 
@@ -63,7 +72,8 @@ the US, Verizon's above all) never allow it. With `adb`: `adb shell getprop ro.o
   build the phone already runs, or a newer one ([developers.google.com/android/images](https://developers.google.com/android/images),
   or Google's [Android Flash Tool](https://flash.android.com)).
 
-**What must never be done** on this route: `fastboot flash` of anything except `userdata` (only if you chose to, below);
+**What must never be done** on this route (two exceptions, both the owner's to do: Google's own `flash-all` of the public build
+above, and `init_boot` of that same build if he chooses to root his Android): `fastboot flash` of anything except `userdata` (only if you chose to, below);
 `fastboot erase`, `format` or `oem` commands (other than `oem uart enable` for the serial log); flashing `bootloader`, `radio`,
 `boot`, `init_boot`, `vendor_boot`, `vbmeta` or any other partition; `fastboot flashing lock` with a non-stock image on the
 phone; any tool that offers to bypass verified boot, root the phone, or "fix" Play Integrity.

@@ -23,6 +23,7 @@
 # /sys/fs/pstore/console-ramoops-0, which only root reads. So: read it directly if this adb can (a rooted phone, or
 # `su`), else out of `adb bugreport`, whose "LAST KMSG" section is that file (a minute or two). Not run on a phone yet:
 # whether the RAM survives the restart, and whether the boot loader leaves the zone alone, are what the first run says.
+# Exit: 0 the run and its log; 3 the image was sent and Android came back, but there is no log; anything else is an error.
 set -eu
 RUNS=runs WAIT=900 LOOK=
 while getopts d:w:n opt; do
@@ -125,7 +126,9 @@ else
 	else
 		rm -f "$LOG"
 		echo "no console: neither pstore nor the bug report had the last start's (bugreport.txt)" > "$DIR/how.txt"
-		die "no console of the run: $(cat "$DIR/how.txt"). The RAM may not have survived the restart (a long Power press cuts it)"
+		say "the image was sent and Android came back, but there is no log of the run: $(cat "$DIR/how.txt")"
+		say "that alone does not mean the run failed: this phone is not known to keep its log through a restart. Go by the screen (photographs)"
+		exit 3
 	fi
 fi
 say "$(wc -l < "$LOG" | tr -d ' ') lines in $LOG ($(cat "$DIR/how.txt" | cut -d: -f1))"

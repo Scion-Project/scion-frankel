@@ -109,11 +109,12 @@ suite() {
 	phone fastboot frankel frankel yes ok su; run "$T/good.img"
 	ok '[ "$(rc)" = 0 ] && grep -q "^read with su" "$T"/runs/*/how.txt && [ "$(sent "adb bugreport")" = 0 ]' "with su there is no bug report"
 
-	# no console anywhere: said, and not a success
+	# no console anywhere: said, and told apart from both a success and an error (3)
 	phone fastboot frankel frankel yes ok empty; run "$T/good.img"
-	ok '[ "$(rc)" != 0 ] && grep -q "^no console" "$T"/runs/*/how.txt && [ ! -e "$(echo "$T"/runs/*/console-ramoops.txt)" ]' "no console is an error, with no empty log left"
+	ok '[ "$(rc)" = 3 ] && grep -q "^no console" "$T"/runs/*/how.txt && [ ! -e "$(echo "$T"/runs/*/console-ramoops.txt)" ]' "no console is exit 3, with no empty log left"
+	ok 'grep -q "does not mean the run failed" "$T/out"' "... and it says that is not a failed run"
 	phone fastboot frankel frankel yes ok none; run "$T/good.img"
-	ok '[ "$(rc)" != 0 ] && grep -q "^no console" "$T"/runs/*/how.txt' "a bug report without the section is an error"
+	ok '[ "$(rc)" = 3 ] && grep -q "^no console" "$T"/runs/*/how.txt' "a bug report without the section is exit 3"
 
 	# not this phone, locked, two phones, no phone: nothing is sent
 	phone android blazer frankel yes ok direct; run "$T/good.img"
@@ -187,6 +188,7 @@ if [ $base_fails -eq 0 ]; then
 	mistake '	fastboot reboot >> "$DIR/fastboot.txt" 2>&1 || true' '	true' 'a phone left in fastboot after a refused image'
 	mistake '		rm -f "$LOG"
 		echo "no console' '		echo "no console' 'an empty log left when there is no console'
+	mistake '		exit 3' '		exit 0' 'a run without a log taken for a good one'
 	mistake '	if [ -n "$LOOK" ]; then
 		say "-n: would restart' '	if [ -z "$IMG" ]; then
 		say "-n: would restart' '-n restarts the phone'
