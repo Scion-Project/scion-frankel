@@ -45,7 +45,7 @@ phone's: its configuration, its facts, its image script.
 | `device.conf` | the phone, and how far each part works (`status` lines) |
 | `configs/frankel_defconfig` | `#include common_defconfig`, `lga.config`, `frankel.config`: `make frankel_defconfig` |
 | `configs/frankel.config` | the phone's own: every common driver left out (they are Qualcomm's, Samsung's and QEMU's), no firmware, no storage |
-| `configs/frankel_ufs.config`, `frankel_ufs_defconfig` | the same with the kernel's own UFS driver for Google's host, **read only**: `make frankel_ufs_defconfig` |
+| `configs/frankel_ufs.config`, `frankel_ufs_defconfig` | the same with the kernel's own UFS driver for Google's host, **read only**, and Wi-Fi (`lga_wifi=`, off until asked for), whose firmware is read from the phone's own `/vendor`: `make frankel_ufs_defconfig` |
 | `mkimage.sh` | the boot image for one run (`-U STEP` the UFS route, `-F FW` its cold bring-up, `-C` eight cores, `-K` the frame kicker) |
 | `audit-image.py` | refuses an image with a write path to storage; `--ufs-ro` allows only the read-only UFS route and checks its command line, and `ufs_native_cold` against its own copy of that code's lists |
 | `ufs-phy-fw.py` | the UFS M-PHY firmware out of your factory image's `vendor_boot.img`, for `mkimage.sh -F`; never committed |
@@ -153,4 +153,4 @@ Drivers, each written from the facts of Google's tree with a "Sources" comment, 
 5. **Buttons** (GPIO keys; power on the PMIC), then **touch**: the FocalTech chip on the AOC's SPI, which the AP has to
    negotiate for with the AOC.
 6. PMIC rails through the CPM's mailbox, the battery (MAX77779), thermal, cpufreq, USB (DWC3 at 0x0C400000; as a device, `lga_usb=`: written, not run), the GPU
-   (PowerVR), audio and the radios: each its own step.
+   (PowerVR), audio and the radios (Wi-Fi: `lga_wifi=`, written, not run; `docs/pixel10-wifi.md` in scion-kernel): each its own step.
