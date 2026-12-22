@@ -68,6 +68,30 @@ Unverified, to be tested in this order before anything is built on it, all on an
 
 If any of 1 to 3 fails, the fixed partition is the fallback.
 
+## Updating iOS from a distance
+
+Status: **on a cable the pieces exist, not run on a phone; without a cable it is a design, nothing built.**
+
+**On a cable.** With the phone in Android, USB debugging allowed, on a computer that can itself be reached, `run.sh` does
+a whole round: restart into fastboot, send the new image to RAM, wait for Android, fetch the log. Nothing is installed.
+Its limit: no watchdog is armed in these images, so a hang needs a hand on the Power button.
+
+**Without a cable.** Android cannot do it: writing `boot` or iOS's space needs root there, and this design keeps Android
+stock. So iOS updates itself, and the part that changes often stays out of the `boot` partition:
+
+- `boot` holds the chooser, the loader, the stock Android kernel and a small rescue kernel. It changes only by cable.
+- iOS's kernel and its files live in iOS's own space, in two sets, A and B. An update writes the set not in use.
+- The updater runs in iOS, fetches over Wi-Fi, and checks a signature against a key built into the image before it writes.
+  The loader checks the kernel again before it starts it.
+- A new set is started **once on trial**. iOS marks it good after it has been up with the network working; a set never
+  marked good is not started again, and the loader goes back to the other one.
+- The chooser starts Android if nobody touches it. After an update iOS leaves a one-time "iOS next" note, which the
+  chooser clears before acting on it, so a failed trial followed by a restart ends in Android.
+- A trial that hangs has to restart by itself: the SoC's watchdog has to be armed by the loader and fed by the kernel.
+
+It waits for: where iOS's data lives (above), the loader reading that space, writes to storage from XNU on this phone,
+Wi-Fi on this phone, and the watchdog. Updates never write Android's partitions, the modem's, or the secure firmware's.
+
 ## Sizes on a 128 GB phone (estimate)
 
 A 256 GB frankel's `userdata` is 220.45 GiB (reported by an owner in a public issue), so the phone totals about
