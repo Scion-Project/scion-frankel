@@ -206,7 +206,7 @@ include them; unverified). Whether the RAM survives the restart is itself one of
 ## Recovery
 
 - The probes restart the phone by themselves (~20 s); `xnu-frankel.img` returns after 120 s and the UFS images after 120 s (look) and 600 s (`-cold` too, unless it hangs: hold Power). A restart goes **back to Android**: nothing was written.
-- Stuck, black or frozen: hold **Power** 10 to 20 s until it restarts. It starts Android.
+- Stuck, black or frozen: hold **Power** until it restarts; Google's help says at least 30 s. It starts Android.
 - Still in fastboot after a `fastboot boot`: the image was refused. `fastboot reboot`. Nothing has changed on the phone.
 - **Back to stock and locked**, when the tests are over: Google's factory image for the build the phone runs (or newer:
   anti-rollback, above), with [Android Flash Tool](https://flash.android.com) in Chrome on the Mac, which can also re-lock at
