@@ -122,7 +122,7 @@ identity, the panel's power mode, its identity bytes (0xDA, 0xDB, 0xDC: which pa
 If the power mode has bits 4 and 2 set, a second image with `lga_panel_brightness=40`
 should leave the screen visibly dimmer, and one with `=220` brighter, the log reading back the DBV it sent. Without `lga_panel_kind=` it
 stays inside the range both of Google's frankel panels take (DBV 184 to 3427). Written and host-tested in scion-kernel
-(`drivers/display/panel/hakios.lga_panel.c`, docs/pixel10-bringup.md "The panel"), never run on a phone.
+(`drivers/display/panel/lga/hakios.lga_panel.c`, docs/pixel10-bringup.md "The panel"), never run on a phone.
 
 **`xnu-frankel-ufs-look.img`** and **`xnu-frankel-ufs.img`**: the same screen, and in the log the lines `ufs: own: lga:` (the host's top-level
 registers, which M-PHY firmware ABL loaded, the multi circular queue bit), then either `not used: <why>` (the driver found the host down or
