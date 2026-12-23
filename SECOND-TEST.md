@@ -52,6 +52,11 @@ long work (iOS registering its programs) is done again each time.
 **Where the time goes.** In the emulator the first registration takes about 40 minutes. How long it takes on the phone over USB 2.0 (about
 40 MB a second at most) nobody knows. The panel shows the boot picture meanwhile.
 
+**Steps 5 and 6 as one command.** [`first-springboard.sh`](first-springboard.sh) in a folder with the root, the two images and their sums:
+`first-springboard.sh -y look`, then `first-springboard.sh -y`. It checks the sums, serves the root, saves the kernel's log from the serial port,
+gives the image to `run.sh` (`fastboot boot`, from RAM) and says at the end which of the expected lines are there. Step 4 is a run of
+`look.img` with `run.sh` alone, nothing serving. The images hold the time they were made at: iOS's clock starts there.
+
 ## Where iOS lives before the storage is split
 
 **On the computer, over the USB cable, with its writes in the phone's memory** (`-R usb`). That is the one way that needs nothing of the
