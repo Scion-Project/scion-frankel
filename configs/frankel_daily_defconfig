@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT-0
+# HakiOS defconfig for the Google Pixel 10 (frankel): frankel_ufs_defconfig's kernel, started with the "daily" profile (boot_daily.config).
+#include common_defconfig
+#include lga.config
+#include frankel.config
+#include frankel_ufs.config
+#include boot_daily.config
