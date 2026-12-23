@@ -7,7 +7,7 @@
 # ramoops RAM (0x95400000) and restarts the phone.
 #
 #   devices/frankel/mkimage.sh [-o xnu-frankel.img] [-k kernel] [-r root.apfs] [-s SECS] [-q] [-f BASE,W,H,STRIDE] [-K] [-P HOLD]
-#                              [-U STEP [-H | -F FW]] [-C] [-I] [boot-args...]
+#                              [-U STEP [-H | -F FW]] [-C] [-I [-p safe|daily] [-R ROOT] [-j ROOT.inject]] [boot-args...]
 #
 # -K: the shim starts a frame of the command-mode panel at each stage and each console line (scion.kick=1: README.md, "Display"),
 # and the kernel's frame kicker (lga_kick=30: a frame every 33 ms, each write logged, the frame counter read back) takes over from it.
@@ -20,6 +20,14 @@
 # audit-image.py --ufs-ro refuses any image whose command line or configuration could write to the storage.
 # -C: all eight cores (cpus=8 bootcpu=7 core0=2), through the shim's PSCI.
 # -I: iOS 27 (FRANKEL, MACHINE_CONFIG=FRANKEL): adds adt_layer=s9, lga_restart_after=SECS and the time now (sweetepoch=), uses cpus=8 for -C, and with -U 5 uses rd=ufsroot0 ufs_root=userdata.
+# -p PROFILE: with -I, the boot arguments of configs/boot_PROFILE.config: `safe` (two cores, the heat watched, drawn by the CPU, the log on
+# USB, a watchdog) or `daily`. Without -p, those of the .config (make frankel_safe_defconfig, frankel_daily_defconfig). A word given
+# after the options replaces the profile's of the same name; `name=` alone takes it out.
+# -R ROOT: with -I, where iOS's root is, instead of `userdata`: `usb` (an image a computer serves on the cable, tools/usb-disk.py; no -U
+# needed), `ram:NAME` (the partition NAME, with -U 5): both only read, iOS's writes in RAM and gone at the restart; or `own:NAME`
+# (with -U 5), a partition of iOS's own, WRITTEN: only once the owner has split the storage (docs/dual-boot.md).
+# -j FILE: the record tools/ios27/pixel/build-root.sh leaves beside the root (OUT.inject): the libraries for sweetinject=.
+# audit-image.py refuses more than two cores without lga_thermal=2, whoever asked for them.
 # -P HOLD: the display probe instead of the run: the shim alone, no loader, kernel or root; it paints four bands over about
 # eight seconds, kicks one frame with -K, holds the picture HOLD seconds and restarts the phone (scion-soc-lga's README).
 #
@@ -37,12 +45,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 cd "$ROOT"
 OUT= K=$ROOT/hakios-kernel RD=$ROOT/userland/root.apfs SECS=120 VERBOSE=-v FB=
-PROBE= KICK= UFS= H8= CORES= FW= IOS27=
-while getopts o:k:r:s:qf:KP:U:HCF:I opt; do
+PROBE= KICK= UFS= H8= CORES= FW= IOS27= PROFILE= WHERE= INJECT= OWN=
+while getopts o:k:r:s:qf:KP:U:HCF:Ip:R:j: opt; do
 	case $opt in
 	o) OUT=$OPTARG ;; k) K=$OPTARG ;; r) RD=$OPTARG ;; s) SECS=$OPTARG ;; q) VERBOSE= ;; f) FB=$OPTARG ;; K) KICK=scion.kick=1 ;; P) PROBE=$OPTARG ;;
 	U) UFS=$OPTARG ;; H) H8=ufs_native_h8exit=1 ;; C) CORES=1 ;; F) FW=$OPTARG ;; I) IOS27=1 ;;
-	*) sed -n 2,25p "$0"; exit 2 ;;
+	p) PROFILE=$OPTARG ;; R) WHERE=$OPTARG ;; j) INJECT=$OPTARG ;;
+	*) sed -n 2,45p "$0" | grep '^#'; exit 2 ;;
 	esac
 done
 if [ -n "$CORES" ]; then
@@ -58,6 +67,24 @@ if [ -n "$FW" ]; then
 	[ -n "$UFS" ] && [ -z "$H8" ] || { echo "mkimage.sh: -F goes with -U, and not with -H" >&2; exit 2; }
 	FW=$(abs "$FW")
 	[ -f "$FW" ] || { echo "mkimage.sh: $FW is missing (devices/frankel/ufs-phy-fw.py)" >&2; exit 1; }
+fi
+if [ -n "$PROFILE$WHERE$INJECT" ] && [ -z "$IOS27" ]; then echo "mkimage.sh: -p, -R and -j go with -I" >&2; exit 2; fi
+case "$PROFILE" in "" | safe | daily) ;; *) echo "mkimage.sh: -p takes safe or daily" >&2; exit 2 ;; esac
+AUDIT=${UFS:+--ufs-ro .}
+case "$WHERE" in
+"") ;;
+usb) WHERE="rd=ufsroot0 usb_disk=1 ufs_root=usb rootrw=1"; [ -n "$AUDIT" ] || AUDIT=--usb-root ;;
+ram:?*) [ "$UFS" = 5 ] || { echo "mkimage.sh: -R ram:NAME goes with -U 5" >&2; exit 2; }; WHERE="rd=ufsroot0 ufs_root=$WHERE rootrw=1" ;;
+own:?*) [ "$UFS" = 5 ] || { echo "mkimage.sh: -R own:NAME goes with -U 5" >&2; exit 2; }
+	OWN=${WHERE#own:}; AUDIT="--ufs-own .,$OWN"; WHERE="rd=ufsroot0 ufs_root=$OWN ufs_native_allow=$OWN rootrw=1" ;;
+*) echo "mkimage.sh: -R takes usb, ram:NAME or own:NAME" >&2; exit 2 ;;
+esac
+if [ -n "$INJECT" ]; then
+	INJECT=$(abs "$INJECT")
+	# its lines are LIBRARY PROGRAM...; the kernel wants LIBRARY,PROGRAM,...;... (this phone's kernel has none built in)
+	INJECT=$(sed -e '/^#/d' -e '/^$/d' -e 's/  */,/g' "$INJECT" | paste -sd';' -)
+	[[ $INJECT =~ ^/[A-Za-z0-9_./,\;+-]+$ ]] && [ ${#INJECT} -le 511 ] || { echo "mkimage.sh: -j: not the record of a root build" >&2; exit 1; }
+	INJECT="sweetinject=$INJECT"
 fi
 L=xnuloader/loader.efi
 [ -f socs/lga/shim/Makefile ] || { echo "mkimage.sh: no socs/lga (tools/hakios-device.py sync lga)" >&2; exit 1; }
@@ -76,8 +103,9 @@ ARGS="$*"
 if [ -n "$UFS" ]; then
 	grep -q '^CONFIG_HAKIOS_UFS=y' .config 2>/dev/null || {
 		echo "mkimage.sh: -U needs a kernel made with make frankel_ufs_defconfig (and -k for it)" >&2; exit 1; }
-	ARGS="ufs_native=4 ufs_native_soc=lga ufs_native_ro=1 ufs_native_step=$UFS${H8:+ $H8}${FW:+ ufs_native_cold=1}${CORES:+ $CORES}${ARGS:+ $ARGS}"
-	if [ "$UFS" -ge 5 ]; then
+	RO=" ufs_native_ro=1"; [ -z "$OWN" ] || RO=
+	ARGS="ufs_native=4 ufs_native_soc=lga$RO ufs_native_step=$UFS${H8:+ $H8}${FW:+ ufs_native_cold=1}${CORES:+ $CORES}${ARGS:+ $ARGS}"
+	if [ "$UFS" -ge 5 ] && [ -z "$WHERE" ]; then
 		if [ -n "$IOS27" ]; then ARGS="$ARGS rd=ufsroot0 ufs_root=userdata"
 		else ARGS="$ARGS system_apfs=ufs_userdata"; fi
 	fi
@@ -86,15 +114,21 @@ elif [ -n "$CORES$KICK" ]; then
 	ARGS="$CORES${KICK:+ lga_kick=30}${ARGS:+ $ARGS}"
 fi
 # iOS 27's kernel restarts the phone itself after SECS too (the loader's own timer ends with the loader), and after a panic
-[ -z "$IOS27" ] || ARGS="adt_layer=s9 lga_restart_after=$SECS sweetepoch=$(date +%s)${ARGS:+ $ARGS}"
-if [ -z "$*" ] && [ -z "$UFS" ]; then
+if [ -n "$IOS27" ]; then
+	ARGS="adt_layer=s9 lga_restart_after=$SECS sweetepoch=$(date +%s)${WHERE:+ $WHERE}${INJECT:+ $INJECT}${ARGS:+ $ARGS}"
+	# the profile's arguments, or the .config's own, with this image's over them
+	if [ -n "$PROFILE" ]; then set -- --defconfig "frankel_${PROFILE}_defconfig"; else set --; fi
+	ARGS=$(python3 tools/hakios-config.py args "$@" --with "$ARGS")
+elif [ -z "$*" ] && [ -z "$UFS" ]; then
 	# the arguments of the configuration made here, which must be this phone's (make frankel_defconfig)
 	grep -q '^CONFIG_DEVICE="frankel"' .config 2>/dev/null || {
 		echo "mkimage.sh: .config is not the Pixel 10's: make frankel_defconfig first, or give the boot-arguments" >&2; exit 1; }
 	ARGS="${ARGS:+$ARGS }$(python3 tools/hakios-config.py args)"
 fi
 ARGS="${VERBOSE:+$VERBOSE }$ARGS"
-python3 "$HERE/audit-image.py" --shim socs/lga/shim --config .config ${UFS:+--ufs-ro .} ${FW:+--firmware "$FW"} --args "$ARGS $CMDLINE"
+# the kernel's line holds 607 characters and loses its tail without a word; the loader adds a few of its own
+[ ${#ARGS} -le 560 ] || { echo "mkimage.sh: ${#ARGS} characters of boot arguments: the kernel's line holds 607" >&2; exit 1; }
+python3 "$HERE/audit-image.py" --shim socs/lga/shim --config .config $AUDIT ${FW:+--firmware "$FW"} --args "$ARGS $CMDLINE"
 P=$(mktemp "${TMPDIR:-/tmp}/frankel-payload.XXXXXX")
 trap 'rm -f "$P"' EXIT
 python3 xnuloader/mkpayload.py -o "$P" loader.efi="$L" kernel="$K" ramdisk="$RD" ${FW:+ufsphyfw="$FW"} \
