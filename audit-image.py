@@ -30,6 +30,8 @@ And an image that could cook the phone, in every mode: more than two cores only 
 --ufs-own DIR,NAME (mkimage.sh -R own:NAME): iOS in a partition of its own, written. NAME is one of this port's (ios*, scion*,
     darwin*, no slot suffix), it is the root and the only name allowed, and the source in DIR has the write guard of this phone, whose
     list of own names is those three: every other partition stays refused by the driver.
+The .config says what was asked for, not what an iOS 27 kernel has in it: that build compiles every driver (docs/drivers.md). What keeps one
+off is the command line, so 3 is the check that counts and 2 comes on top of it.
 It reads text and configuration: it catches a slip, not an adversary (PixOS's docs/SAFETY.md is the model).
 """
 import argparse

@@ -5,6 +5,12 @@
 table is what the device repository owes each: the setting that builds it, the arguments of its first look, those of daily use, and what
 has to have been **seen on the phone** before them. `boot_safe.config` and `boot_daily.config` hold the arguments of the two profiles.
 
+**The iOS 27 kernel has all of them in it, whatever the configuration says**: its build compiles every driver the fork's profile names
+(`profiles/ios-27.copy`; scion-kernel's `tools/make-kernel.sh` applies `CONFIG_HAKIOS_*` to the iOS 16.5 kernel only). Two kernels of
+23 December, from `frankel_defconfig` and from `frankel_ufs_defconfig`, both held the RAM root, the USB disk, sound and the
+modem, which only the second asks for. So what keeps a driver off is that its argument is
+not on the command line, and that is what `audit-image.py` reads. The configuration still says what is wanted, and the audit holds an image to it.
+
 "The buses" below are `lga_cpm=3` (the power controller), `lga_gpio=2` (pads), `lga_i2c=3`, `lga_spi=3` and `lga_spmi=2` (reads only). All
 drivers marked F are in `frankel_ufs_defconfig` alone, because they read files off the phone's own flash (`-U 5`) or belong to iOS's root.
 
