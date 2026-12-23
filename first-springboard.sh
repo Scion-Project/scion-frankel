@@ -3,16 +3,18 @@
 # The first run of iOS itself on a Pixel 10: its root served by this computer over the USB cable, everything it writes kept in the phone's
 # memory, the image run from RAM. Nothing is written to the phone's storage, by this script or by what it starts. One command:
 #
-#   first-springboard.sh [-n] [-y] [-d RUNS] [look|springboard]
+#   first-springboard.sh [-n] [-y] [-r ROOT] [-d RUNS] [look|springboard]
 #
 #   look          10 minutes: does the root come over the cable, does launchd start (SECOND-TEST.md, step 5)
 #   springboard   30 minutes, the default: how far iOS gets, SpringBoard on the panel (step 6)
 #   -n            only check the files and say what state the phone is in; nothing is sent
 #   -y            "the first evening's images 5, 9 and 10 were good": the log came over the USB cable, the temperatures settled, two
 #                 cores rested. Without it nothing is sent
+#   -r ROOT       the root's file, beside this script (default: root-frankel.img); root-registered.img, if there is one, has its apps
+#                 registered already and draws the Lock Screen many times sooner (SECOND-TEST.md)
 #   -d RUNS       where the logs go (default: runs beside this script)
 #
-# The folder it lies in holds what it needs: root-frankel.img, look.img, springboard.img, usb-disk.py, run.sh, last-kmsg.py, SHA256SUMS. It
+# The folder it lies in holds what it needs: ROOT, look.img, springboard.img, usb-disk.py, run.sh, last-kmsg.py, SHA256SUMS. It
 # checks the sums (the root is 32 GB: a minute or two), serves the root (usb-disk.py, read only), saves the kernel's log from the serial
 # port, and gives the image to run.sh, which sends it with `fastboot boot`, waits for Android and fetches the log RAM kept.
 #
@@ -21,12 +23,12 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PATH=$PATH:/opt/homebrew/bin:/usr/local/bin
-RUNS=$HERE/runs SEEN= LOOK=
+RUNS=$HERE/runs SEEN= LOOK= ROOT=root-frankel.img
 say() { echo "first-springboard: $*"; }
 die() { echo "first-springboard: $*" >&2; exit 1; }
 usage() { sed -n 3,22p "$0" | cut -c3-; exit 2; }
-while getopts nyd: opt; do
-	case $opt in n) LOOK=1 ;; y) SEEN=1 ;; d) RUNS=$OPTARG ;; *) usage ;; esac
+while getopts nyr:d: opt; do
+	case $opt in n) LOOK=1 ;; y) SEEN=1 ;; r) ROOT=$OPTARG ;; d) RUNS=$OPTARG ;; *) usage ;; esac
 done
 shift $((OPTIND - 1))
 case "${1:-springboard}" in
@@ -37,7 +39,7 @@ esac
 [ $# -le 1 ] || usage
 
 cd "$HERE" || exit 1
-for f in root-frankel.img "$IMG.img" usb-disk.py run.sh last-kmsg.py SHA256SUMS; do
+for f in "$ROOT" "$IMG.img" usb-disk.py run.sh last-kmsg.py SHA256SUMS; do
 	[ -f "$f" ] || die "$f is missing beside this script"
 	[ "$f" = SHA256SUMS ] || grep -q "  $f\$" SHA256SUMS || die "SHA256SUMS does not name $f"
 done
@@ -59,7 +61,7 @@ trap 'exit 130' INT TERM
 # this computer has to stay awake: the phone's programs are on it
 if command -v caffeinate >/dev/null; then caffeinate -i -s & KIDS="$KIDS $!"; fi
 
-python3 -u usb-disk.py root-frankel.img > "$DIR/usb-disk.txt" 2>&1 & DISK=$!
+python3 -u usb-disk.py "$ROOT" > "$DIR/usb-disk.txt" 2>&1 & DISK=$!
 KIDS="$KIDS $DISK"
 sleep 2
 kill -0 "$DISK" 2>/dev/null || { cat "$DIR/usb-disk.txt" >&2; die "the server of the root did not stay up: nothing sent"; }
