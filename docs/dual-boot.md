@@ -116,6 +116,7 @@ types; the cable and KernelSU are stood in for, the writing on the phone's side 
 | marks at the beginning and end of iOS's partition | untouched by all of that |
 | all the way back with Google's `/data` made again | mounts |
 | the order of the writes, from the record of the disk | each of the 11 blocks was on the medium before the next was written, the backup table first |
+| **both systems on one disk**: that split disk, Android started on it once, a root of iOS written into `ios`, then the Pixel 10 kernel of this port with `ufs_root=ios ufs_native_allow=ios` | iOS mounts `ios` by its name, writes to it and reaches its Lock Screen and Home Screen. All it wrote lies inside `ios`; the tables were not touched. Then Android's kernel again: `/data` mounts, 0 of 299 files wrong, Android's check has nothing to mend |
 | the table as each of the 22 writes of split and restore left it (23 states), given to the kernel as at a start | the old or the new table each time; from each, `split` and `restore` end where they should (46 of 46) |
 
 Not in a virtual machine, but against a phone made of files, on Linux and on macOS: the power cut before and after every write by way of the program itself,

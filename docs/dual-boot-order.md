@@ -77,8 +77,8 @@ Changed your mind? As long as step 6 has not begun, `restore` (below) and nothin
     fastboot flash init_boot init_boot-google.img
     fastboot reboot fastboot
     fastboot getvar is-userspace                              # yes. If not: stop here
-    fastboot getvar partition-size:userdata                   # 0x1351A00000, as step 5 said (0x1151A00000 with 40 for iOS)
-    fastboot getvar partition-size:ios                        # 0x800115000 (0xA00115000)
+    fastboot getvar partition-size:userdata                   # 0x1351A1A000, as step 5 said (0x1151A1A000 with 40 for iOS)
+    fastboot getvar partition-size:ios                        # 0x8000FB000 (0xA000FB000)
     fastboot erase userdata
     fastboot erase metadata
     fastboot reboot
