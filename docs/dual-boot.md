@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: MIT-0 -->
 # Android and iOS on one Pixel 10: the design
 
-Status: **designed, partly built, nothing run on a phone.** Each claim below says whether it is tested, and how.
+Status: **designed, partly built, nothing run on this phone.** The division of the storage is proven on disk images only. Each claim below
+says whether it is tested, and how. What the owner does, step by step: [dual-boot-order.md](dual-boot-order.md).
 
 ## What is wanted
 
@@ -32,41 +33,134 @@ for a device-integrity verdict may refuse; nothing here changes or hides that ve
   boot image's vbmeta footer. Anders Madsen's Pixel 10 Pro port found Android's KeyMint refusing to start (vold
   error -33) when the boot image carried a test-key footer, and starting once the stock footer was put back
   (TheAndersMadsen/ios-on-pixel-10, docs/DUALBOOT.md). Unverified here.
-- **Size**: `boot` is 64 MiB on this phone, and the loader's payload window is 64 MB. XNU (about 21 MB), the loader, a
-  ramdisk and the stock kernel (about 20 MB packed) have to fit together. Not measured with a real stock kernel.
+- **Size**: it fits. `boot` is 64 MiB, and the loader's window for the payload 63 MiB. Measured on the images of 2026-12-23: the shim 0.60 MiB,
+  the loader 0.16, XNU 21.13, the small root in RAM 16.00, together 37.89 MiB; the stock kernel of CP4A.261205.008.B3 as it is packed in
+  Google's `boot.img` 19.49. With both 57.4 MiB, so 6.6 MiB are free; without the root in RAM, once iOS starts from its own partition, 22.6.
 - **After an OTA**: Android writes its new boot image to the other slot and switches to it, which removes the chooser.
   The chooser then has to be put on the new slot again, with the new stock kernel inside it. By hand at first
-  (`fastboot flash boot`); an on-phone helper is not designed.
+  (`fastboot flash boot`); an on-phone helper is not designed. iOS's partitions are not touched by it. The stock kernel and the footer
+  in the chooser's image have to be the new build's: Android's keys are bound to the patch level the footer states, so an old footer
+  under a new Android may keep `/data` from opening (follows from how KeyMint is specified; not tried).
+- **Rollback protection**: on an unlocked phone a boot image that does not verify is not fatal (AOSP, `external/avb/README.md`), and the chooser
+  carries the footer of the build that is installed, so nothing here asks for an older version. Google's boot loader itself cannot always
+  be put back to an older one: never flash an older factory build's.
 
 ## Where iOS's data lives
 
-Two routes. Neither is built.
+In **partitions of its own** (the owner's decision). The other route considered, files inside Android's data mapped by extent, is dropped: it
+hangs on Android never moving those blocks, and iOS's files would live and die with Android's.
 
-**A fixed partition.** Shrink `userdata`, add a partition after it. Facts (from Google's factory image for frankel,
-cp3a.261005.005, whose boot loader image carries the partition table; read on a PC, no phone touched): LUN0 holds
-everything up to `userdata`, 18.54 GiB of fixed partitions, and `userdata` takes all the rest, so there is no free
-space to use. The table is part of the boot loader image, so a factory-image flash likely puts the stock table back
-(unverified, and so is whether an OTA or ABL repairs it). `userdata` is f2fs across more than one device under
-metadata encryption and cannot be shrunk in place: this route costs one more Android wipe and can never be resized
-without another.
+### What is on the phone now
 
-**Files inside Android's data, mapped by extent** (the route wanted, because it resizes). Android's own Dynamic System
-Updates machinery (gsid, libfiemap) allocates pinned f2fs files in `/data`, records their physical extents under
-`/metadata/gsi`, and maps another system onto them. AOSP's `fs_mgr/libfiemap/fiemap_writer.cpp` walks down through the
-`default-key` target to the raw device and pins the files with `F2FS_IOC_SET_PIN_FILE`, so such a file's blocks lie
-below Android's encryption, where another kernel can read and write them. iOS's volume would be a set of such files:
-growing it is Android allocating another, shrinking it is iOS giving one back. The loader needs a read-only reader of
-the extent list and XNU a disk made of extents.
+| fact | how it is known |
+|---|---|
+| Unit 0 holds Android. Its last two partitions are `userdata_exp.ai` (8 GiB) and `userdata` (the rest); no space is free | the partition table inside the factory image's boot loader package, CP4A.261205.008.B3, read on a PC |
+| On a 128 GB phone `userdata` is 101.3 GiB | a frankel owner's log (GrapheneOS issue 7235) gives a volume of 28,646,165 blocks; a disk image of ours with that table gives the same number to the block |
+| `/data` is **one f2fs volume over both partitions**, the second as a file `/data/userdata_exp.ai` | the same log names both; the factory image's fstab asks for it (`device=exp_alias:`) |
+| 2 MB segments, one to a section; not a zoned disk | the same log. A 1 TB Pixel 10 Pro Fold does have a zoned unit (omamobile issue 1044): look for `/dev/block/by-name/zoned_device` first |
+| All of it is encrypted below the filesystem (`default-key`, a key wrapped by the phone's hardware), also f2fs's own tables | fstab: `metadata_encryption=:wrappedkey_v0` |
+| Nothing at the start makes the filesystem larger. `fsck.f2fs -a` runs before each mount | AOSP `fs_mgr.cpp`, android16-qpr2 |
+| An OTA carries no partition table and neither of the two partitions | the list of partitions in the full OTA of the same build |
+| The factory image's boot loader package carries the table | read on a PC. Whether flashing it on an unlocked phone writes the table again is **not known**; a log of a Pixel 6a shows that step |
 
-Unverified, to be tested in this order before anything is built on it, all on an unlocked phone with Android only:
+A Pixel 10 Pro of the same family has run with this table changed: `userdata` made shorter with a wipe, `ios_system` and `ios_data`
+after it; Android started, and iOS from its partition (Anders Madsen, TheAndersMadsen/ios-on-pixel-10, docs/DUALBOOT.md and
+research/ios26-phaseb-r1/A7.md). His Android gets no updates.
 
-1. a stock user build lets `gsid` allocate an image of our choosing over adb;
-2. pinned files behave on this phone's multi-device, zoned `userdata`;
-3. Android never discards, moves or reclaims those blocks behind the other system's back (gsid's cleanup at start,
-   the "discard" notification, a factory reset);
-4. an OTA still installs with such an image present.
+### The layout
 
-If any of 1 to 3 fails, the fixed partition is the fallback.
+    Google's:  ... userdata_exp.ai (8 GiB) | userdata .........................
+    ours:      ... ios_system      (8 GiB) | userdata ............. | ios_data
+
+As long as `userdata_exp.ai` is in Android's volume, that volume cannot give up space (below). So its place and size go to iOS under another
+name, once, with a wipe; Android then finds no such partition, leaves it out (`fstab.cpp`: "device does not exist") and makes `/data` of
+`userdata` alone. From then on the border between `userdata` and `ios_data` can move. Nothing before `userdata_exp.ai` ever changes.
+
+**What Android loses**: the partition comes filled with Google's preloaded packages for the AI features on the phone ("intelligence", 7.4 GiB).
+Android's start scripts mount it read only and switch the feature off by themselves when they cannot. The models are also what Android's
+AICore downloads for apps when they are missing, so they most likely come back into `/data` over Wi-Fi, taking room there; which features wait for
+that, and whether all come back, only the phone can say. The original is in the factory image (`userdata_exp.ai.img`).
+
+### Proven on disk images
+
+In a virtual machine, with this build's own kernel (6.12.81), Google's own `make_f2fs`, `fsck.f2fs` and `resize.f2fs`, and the same kind of
+encryption under it (a software key): scion-kernel `tools/lga-split`.
+
+On an image as large as the phone's unit 0 (118.8 GiB), without cuts:
+
+| what | result |
+|---|---|
+| `/data` of two partitions, as Google ships it, shrunk by the kernel | refused (24 and 8 GiB), or **the whole filesystem stops** (7 and 1 GiB, EIO). With the AI file deleted first: 24 and 8 GiB refused; 7 GiB goes through and leaves a volume `fsck.f2fs` finds errors in |
+| `/data` of `userdata` alone, 24 GiB given up while mounted | 6.5 s; all 300 MB of checksummed files right, `fsck.f2fs` finds nothing |
+| the same with an update pending (checkpoints off) | refused by the kernel, as wanted |
+| 32 GiB given up, the size planned now | 3.9 s; Android keeps 69.3 GiB; files right, nothing found; and again after giving it back with `grow` |
+| grown back with `resize.f2fs` | files right, nothing found; but it rewrites tables in place, so a cut in it was not trusted and `f2fs.py`'s `grow` is used instead |
+
+On a small image (2 GiB `userdata`, files put at its very end), cut after every recorded write, and again with a random half of the writes since the
+last flush lost. Each state was started as Android starts it (its own check, then the mount), every file compared, and then the space taken for iOS
+or given back:
+
+| what was cut | states tried | result |
+|---|---|---|
+| the shrink: files moved, the kernel's new size, the writes that settle it (each write; then 36 of the last writes again, both ways on) | 357 | every file right in each; all start, except at the one moment below, which the saved 8 KB mend |
+| the table's change, and the first restart after it | 92 | all right |
+| giving back: the table, then the volume | 52 | all right |
+
+Found on the way, and dealt with:
+
+- **The kernel's leftover record.** After a shrink the last checkpoint can name a segment that is gone; the next mount fails (`Wrong journal entry on
+  segno`). Android's own check mended every one here. The tool writes a little more until no checkpoint names such a segment, reads both, and
+  only then changes the table.
+- **The kernel's unprotected moment**: the next section.
+- Our own growing counted free space twice when Android had been started after a cut in the middle of it. Corrected; the table above is after that.
+
+Not shown by images: the phone's hardware key in place of the software one, the real UFS's behaviour in a power cut (a 4 KB block whole or not at
+all is assumed), Android itself starting on the result.
+
+### The one moment of a shrink that needs a way back
+
+The kernel writes the volume's two superblocks with the new size, and then a checkpoint. A power cut between the two leaves a volume that does
+not mount (`Wrong user_block_count`), and Android's own check (`-a`) does not mend it. Every file is still there. Android would offer to erase
+the data: **no**. The way back, tested on images: the first 8 KB of `userdata`, saved right before the shrink as they lie on the storage
+(encrypted), are written back at the same place. This goes with the old table only; the new one is written later, when the checkpoint is whole. The same key and place give the same bytes, so nobody needs the key. The volume then has its old
+size, and the shrink is done again. It is a matter of milliseconds, but a phone that is caught by it does not start.
+
+How those 8 KB are written when Android does not start:
+
+| route | what is known | verdict |
+|---|---|---|
+| `fastboot reboot fastboot`, then `fastboot flash userdata` with the 8 KB file | This is **fastbootd**, the program in the recovery system, whose source is public. `Flash()` opens the partition and writes the bytes it got, from the start; there is no erase and no resize (`fastboot/device/flashing.cpp`, `commands.cpp`; the same on android16-qpr2, android17-qpr2 and main). After it, only the memory-tagging note in `misc` is reset. The wiping of the security chip belongs to `erase`, not to `flash` | **the first choice**, not tried on a phone. Only when `fastboot getvar is-userspace` answers `yes` |
+| the same command in the **boot loader's** fastboot | closed; whether it erases first is not known | **never** |
+| `fastboot erase userdata`, `fastboot -w`, `fastboot format` | erase everything and the keys | **never**, here |
+| an image of our own: Linux with a small program that writes only these 8 KB, checked before and after | It cannot be started from RAM alone: this boot loader takes the first programs from the flashed `init_boot` (seen by Anders Madsen). So it would be an `init_boot` of ours, flashed, and Google's flashed back after it. It has to load Google's UFS modules itself | possible, **not built**; built and rehearsed first if the first route fails its rehearsal |
+| our own kernel (XNU) | does not write this storage yet | not now |
+
+**The rehearsal costs nothing**: on the fresh phone, with an empty `/data` and before any shrink, the 8 KB are saved and the very same bytes are
+flashed back through fastbootd. Nothing changes if all is as the source says; if Android does not start after it, only an empty `/data` is lost.
+**No shrink before this has worked**, and the first shrink is done on that same empty `/data`.
+
+### Later changes
+
+- **More for iOS**: Android is running, with root for that hour. The volume is shrunk by the kernel, checked, then the table is changed and the
+  phone restarted. No wipe of Android. A shrink with an update pending is refused by the kernel; wait until it is finished.
+- **More for Android**: the table first, then the volume, which has to be unmounted while its encryption is open. On the phone that is a moment
+  early in Android's start. A way in exists in principle (Magisk's documented `overlay.d`: a script of ours before `/data` is mounted), but it is **not tried**.
+  Until it is, giving space back to Android may cost one more wipe of Android, not of iOS.
+- **iOS's side**: `ios_data` begins at the border, so its *beginning* moves, and no filesystem can grow or shrink at its beginning. Moving
+  the data is slow and has a long unsafe middle. The way proposed: the kernel sees the partition in pieces of 1 GiB counted **from the end**, so a piece added
+  at the beginning is the last one to the filesystem. HFS Plus in XNU grows and shrinks at its end while mounted (`hfs_resize.c`, open source);
+  APFS containers do on a Mac (`diskutil apfs resizeContainer`), iOS's APFS is closed and untried. **Not built**: until it is, changing the split
+  means saving iOS's data and making its volume again.
+- **A factory reset** in Android makes `/data` again inside `userdata` as it then is; iOS stays. The new volume can later grow only as far as
+  its own tables reach, so after a reset the border should be moved back once with a wipe, or left.
+
+### What puts Google's table back
+
+- An OTA has no table in it. That the new boot loader leaves a changed table alone at its first start is not known.
+- **`flash-all`, or flashing the boot loader package, may write Google's table, and `flash-all` wipes `userdata`: with Google's table that is
+  iOS's space too.** Not used after the split; updates are installed as OTAs (also by hand: `adb sideload`).
+- If Google's table does come back without a wipe, both systems' data is still there: Android asks for a key it does not have and offers
+  a reset. Answer **no**; the saved table is written again and both start.
 
 ## Updating iOS from a distance
 
@@ -96,8 +190,9 @@ stock. So iOS updates itself, and the part that changes often stays out of the `
 It waits for: where iOS's data lives (above), the loader reading that space, writes to storage from XNU on this phone,
 Wi-Fi on this phone, and the watchdog. Updates never write Android's partitions, the modem's, or the secure firmware's.
 
-## Sizes on a 128 GB phone (estimate)
+## Sizes on a 128 GB phone
 
-A 256 GB frankel's `userdata` is 220.45 GiB (reported by an owner in a public issue), so the phone totals about
-239 GiB with the 18.54 GiB of fixed partitions; a 128 GB phone should have about 101 GiB of `userdata`. Read
-`fastboot getvar partition-size:userdata` on the phone before sizing anything.
+Unit 0 is 31,147,008 blocks of 4 KB (118.8 GiB; measured on a Pixel 10 Pro by Anders Madsen). Google's fixed partitions with `userdata_exp.ai` take 17.5,
+`userdata` 101.3. iOS 27.3's root as it is built for this phone today has 21 GB of files in a 32 GB volume, so it does **not** fit in `ios_system` (8 GiB).
+A split to begin with: the root and iOS's data together in `ios_data`, 32 GiB, with `ios_system` 40 GiB for iOS; Android 69.3 GiB; `ios_system` for iOS's kernels
+(the two sets above), or empty at first. The least is 24 in `ios_data`, which leaves the root about 4 GiB of room.
