@@ -3,13 +3,16 @@
 """
 Refuses an image that could write to the phone's storage. Run by mkimage.sh before it makes one.
 
-  audit-image.py --shim socs/lga/shim [--config .config] [--args "boot arguments"] [--ufs-ro DIR]
+  audit-image.py --shim socs/lga/shim [--config .config] [--args "boot arguments"] [--ufs-ro DIR | --ufs-own DIR,NAME | --usb-root]
 
   1. the shim's own audit (socs/lga/shim/audit.py): no store to storage, fuses or the UFS host, no SMC but PSCI's;
   2. the kernel's .config: no storage driver built in (UFS, MMC, SD, NVMe, a virtio block device) and the device is frankel;
   3. the command line: nothing that asks the loader or kernel for storage (ufs=, ufs_write=, ufs_native=, ufs_probe=,
      nufs, block, partition names).
 The loader's block service is UEFI's and the shim offers none, so the loader finds no partition to write its log to.
+
+And an image that could cook the phone, in every mode: more than two cores only with the driver that watches the temperatures at work
+(lga_thermal=2 or 3, which needs lga_cpm=3). This chip was measured from 40 to 103 degrees in two seconds with eight busy cores.
 
 --ufs-ro DIR (mkimage.sh -U): the one storage the image may have, the kernel's own driver for Google's UFS host, READ ONLY:
   - the kernel's source in DIR has the lga entry of hakios.ufshc.c marked .read_only = true (a SoC so marked takes no write of any
@@ -19,7 +22,14 @@ The loader's block service is UEFI's and the shim offers none, so the loader fin
     ufs_native_h8exit=1 and system_apfs=ufs_userdata allowed, and nothing else that names storage (ufs_write, ufs_native_write,
     var_hfs, var_store, ufs_native_test, ufs_native_bench ... are refused);
   - ufs_native_cold=1 only with ufs_native_ro=1 and without ufs_native_h8exit, and its source (hakios.ufshc.lga.h) as checked by cold_source: the
-    writes, mails and SMC are the lists below, and nothing names a PMIC, fuses, OTP or storage writes. --firmware FILE: of a size the PHY SRAM takes.
+    writes, mails and SMC are the lists below, and nothing names a PMIC, fuses, OTP or storage writes. --firmware FILE: of a size the PHY SRAM takes;
+  - the root of iOS 27 is `userdata` read only, or one whose writes stay in memory (hakios.overlay_dev.c): ufs_root=ram:NAME over a
+    partition, ufs_root=usb with usb_disk=1 over an image a computer serves. rootrw=1 only with one of these two.
+--usb-root (mkimage.sh -R usb without -U): that last root and no other word about storage. The driver may be built in: without
+    ufs_native= it does not touch the host.
+--ufs-own DIR,NAME (mkimage.sh -R own:NAME): iOS in a partition of its own, written. NAME is one of this port's (ios*, scion*,
+    darwin*, no slot suffix), it is the root and the only name allowed, and the source in DIR has the write guard of this phone, whose
+    list of own names is those three: every other partition stays refused by the driver.
 It reads text and configuration: it catches a slip, not an adversary (PixOS's docs/SAFETY.md is the model).
 """
 import argparse
@@ -33,8 +43,12 @@ STORAGE_NAME = re.compile(r'ufs|ufs_\w+|nufs\w*|block\w*|blk\w*|partition\w*|fas
 WRITE_SYMBOLS = re.compile(r'^CONFIG_(UFS_WRITE|UFS_NATIVE_WRITE|UFS_NATIVE_TEST|UFS_NATIVE_BENCH|UFS_NATIVE_SOAK|VAR_HFS|VAR_STORE|'
                            r'VAR_SAVE_MS|APFS_WRITE_PATH|\w*PERSIST\w*)=', re.M)
 UFS_RO_ARGS = {'ufs_native': {'4'}, 'ufs_native_soc': {'lga'}, 'ufs_native_ro': {'1'}, 'ufs_native_step': {str(i) for i in range(1, 6)},
-               'ufs_native_h8exit': {'1'}, 'ufs_native_cold': {'1'}, 'system_apfs': {'ufs_userdata'}, 'ufs_root': {'userdata'}}
+               'ufs_native_h8exit': {'1'}, 'ufs_native_cold': {'1'}, 'system_apfs': {'ufs_userdata'}, 'ufs_root': {'userdata', 'usb', 'ram:NAME'}}
 UFS_RO_REQUIRED = ('ufs_native', 'ufs_native_soc', 'ufs_native_ro')
+RAM_ROOT = re.compile(r'ram:[A-Za-z0-9_.-]{1,32}')
+OWN_NAME = re.compile(r'(?!.*_[ab]$)(ios|scion|darwin)[a-z0-9_.-]{0,32}')
+OWN_GUARD = '"scion*", "ios*", "darwin*",'      # hakios.ufs_guard_frankel.h's list of the names a port's own partitions may have
+CORES_WITHOUT_THERMAL = 2
 
 
 def storage_words(args):
@@ -99,7 +113,7 @@ def ufs_args(args):
     for name, value in storage_words(args):
         if name not in UFS_RO_ARGS:
             bad.append('boot argument "%s" asks for storage the read-only route does not use' % name)
-        elif value not in UFS_RO_ARGS[name]:
+        elif value not in UFS_RO_ARGS[name] - {'ram:NAME'} and not (name == 'ufs_root' and RAM_ROOT.fullmatch(value)):
             bad.append('boot argument "%s=%s": the read-only route takes %s' % (name, value, '/'.join(sorted(UFS_RO_ARGS[name]))))
         seen[name] = value
     if seen.get('ufs_native_cold') is not None:
@@ -108,6 +122,71 @@ def ufs_args(args):
         if 'ufs_native_h8exit' in seen:
             bad.append('boot argument "ufs_native_cold": not with ufs_native_h8exit')
     return bad + ['boot argument "%s=%s" is missing' % (n, sorted(UFS_RO_ARGS[n])[0]) for n in UFS_RO_REQUIRED if n not in seen]
+
+
+def first(args, name):
+    """the first word of a name, which is the one the kernel and the loader take; None: not there"""
+    return next((w.partition('=')[2] for w in args.split() if w.partition('=')[0] == name), None)
+
+
+def number(text):
+    try:
+        return int(text, 0)
+    except (TypeError, ValueError):
+        return None
+
+
+def root_args(args, own=None):
+    """a root that is written has to be one whose writes go nowhere, or the port's own partition"""
+    bad, root, usb = [], first(args, 'ufs_root') or '', number(first(args, 'usb_disk'))
+    if root == 'usb' and usb != 1:
+        bad.append('boot argument "ufs_root=usb": needs usb_disk=1')
+    if first(args, 'rootrw') is not None and not (root == 'usb' or RAM_ROOT.fullmatch(root) or (own and root == own)):
+        bad.append('boot argument "rootrw": only with a root whose writes stay in memory (ufs_root=ram:NAME, ufs_root=usb)')
+    for name in ('ufs_root', 'usb_disk', 'rootrw', 'ufs_native_ro', 'ufs_native_allow'):
+        if [w.partition('=')[0] for w in args.split()].count(name) > 1:
+            bad.append('boot argument "%s": twice, and only the first counts' % name)
+    return bad
+
+
+def own_args(args, name):
+    want = {'ufs_native': '4', 'ufs_native_soc': 'lga', 'ufs_native_step': '5', 'ufs_native_allow': name, 'ufs_root': name}
+    bad = [] if OWN_NAME.fullmatch(name) else ['"%s" is not a name of a partition of this port (ios*, scion*, darwin*, no slot)' % name]
+    for n, v in storage_words(args):
+        if n not in want and n not in ('ufs_native_h8exit', 'ufs_native_cold', 'ufs_native_encrypt'):
+            bad.append('boot argument "%s" asks for storage the route of iOS\'s own partition does not use' % n)
+        elif n in want and v != want[n]:
+            bad.append('boot argument "%s=%s": this route takes %s' % (n, v, want[n]))
+    return bad + ['boot argument "%s=%s" is missing' % (n, v) for n, v in want.items() if first(args, n) is None]
+
+
+def own_source(tree):
+    src = strip_comments(ufs_file(tree, 'hakios.ufs_guard_frankel.h'))
+    m = re.search(r'ufs_guard_frankel_own\[\] = \{\s*(.*?)\s*\};', src, re.S)
+    entry = re.search(r'\{\s*\.name = "lga",.*?\n\t\},', ufs_file(tree, 'hakios.ufshc.c'), re.S)
+    bad = [] if m and m.group(1) == OWN_GUARD else ['source: the names of this port\'s partitions are not the list audit-image.py knows']
+    return bad + ([] if entry and '.guard = &ufs_guard_frankel,' in entry.group(0) else ['source: the lga entry has no write guard of this phone'])
+
+
+def heat(args, config=None):
+    """more than two cores: only watched"""
+    mask, text = first(args, 'cpumask'), first(args, 'cpus')
+    cores = 1 if text is None else number(text)
+    if mask is not None:
+        bits = number(mask)
+        cores = None if bits is None else max(bin(bits).count('1'), cores or 99)
+    if cores is None or cores < 1:
+        return ['boot argument "cpus=%s"%s: how many cores that is cannot be said' % (text, '' if mask is None else ' "cpumask=%s"' % mask)]
+    if cores <= CORES_WITHOUT_THERMAL:
+        return []
+    bad = []
+    if (number(first(args, 'lga_thermal')) or 0) not in (2, 3):
+        bad.append('%d cores and nothing that watches the heat: more than %d need lga_thermal=2 or 3' % (cores, CORES_WITHOUT_THERMAL))
+    if (number(first(args, 'lga_cpm')) or 0) < 3:
+        bad.append('%d cores: lga_thermal= does nothing without lga_cpm=3' % cores)
+    if config is not None and 'CONFIG_HAKIOS_LGA_THERMAL=y' not in config:
+        bad.append('%d cores and a kernel without the temperatures (CONFIG_HAKIOS_LGA_THERMAL)' % cores)
+    return bad
 
 
 def ufs_source(tree):
@@ -124,9 +203,14 @@ def main():
     ap.add_argument('--config')
     ap.add_argument('--args', default='')
     ap.add_argument('--ufs-ro', metavar='DIR')
+    ap.add_argument('--ufs-own', metavar='DIR,NAME')
+    ap.add_argument('--usb-root', action='store_true')
     ap.add_argument('--firmware', metavar='FILE')
     a = ap.parse_args()
-    bad = []
+    if bool(a.ufs_ro) + bool(a.ufs_own) + a.usb_root > 1:
+        ap.error('one of --ufs-ro, --ufs-own and --usb-root')
+    tree, _, own = (a.ufs_own or '').rpartition(',')
+    bad, cfg = [], None
     r = subprocess.run([sys.executable, '-I', str(Path(a.shim) / 'audit.py'), a.shim], capture_output=True, text=True)
     if r.returncode:
         bad += r.stdout.strip().splitlines()
@@ -135,28 +219,40 @@ def main():
         if 'CONFIG_DEVICE="frankel"' not in cfg:
             bad.append('config: not the Pixel 10 (CONFIG_DEVICE is not "frankel")')
         for m in STORAGE_SYMBOLS.finditer(cfg):
-            if a.ufs_ro and m.group(1) == 'HAKIOS_UFS':
+            if (a.ufs_ro or own or a.usb_root) and m.group(1) in ('HAKIOS_UFS', 'HAKIOS_UFS_ENCRYPT_GSA'):
                 continue
             bad.append('config: %s is built in' % m.group(1))
-        if a.ufs_ro and 'CONFIG_HAKIOS_UFS=y' not in cfg:
-            bad.append('config: the read-only route needs CONFIG_HAKIOS_UFS=y (make frankel_ufs_defconfig)')
+        if (a.ufs_ro or own) and 'CONFIG_HAKIOS_UFS=y' not in cfg:
+            bad.append('config: a root on the phone needs CONFIG_HAKIOS_UFS=y (make frankel_ufs_defconfig)')
+        root = first(a.args, 'ufs_root') or ''
+        if (root == 'usb' or RAM_ROOT.fullmatch(root)) and 'CONFIG_HAKIOS_RAM_ROOT=y' not in cfg:
+            bad.append('config: ufs_root=%s needs CONFIG_HAKIOS_RAM_ROOT=y (make frankel_ufs_defconfig)' % root)
+        if root == 'usb' and 'CONFIG_HAKIOS_USB_DISK=y' not in cfg:
+            bad.append('config: ufs_root=usb needs CONFIG_HAKIOS_USB_DISK=y (make frankel_ufs_defconfig)')
         for m in WRITE_SYMBOLS.finditer(cfg):
             bad.append('config: CONFIG_%s is set' % m.group(1))
-    if a.ufs_ro:
-        bad += ufs_source(a.ufs_ro) + ufs_args(a.args)
+    bad += heat(a.args, cfg) + root_args(a.args, own)
+    if a.ufs_ro or own:
+        bad += ufs_source(a.ufs_ro) + ufs_args(a.args) if a.ufs_ro else own_source(tree) + own_args(a.args, own)
         if 'ufs_native_cold=' in a.args:
-            bad += cold_source(a.ufs_ro)
+            bad += cold_source(a.ufs_ro or tree)
             size = Path(a.firmware).stat().st_size if a.firmware else 0
             if size == 0 or size % 4 or size > 0x14000:
                 bad.append('firmware: ufs_native_cold needs --firmware of whole words, at most the PHY SRAM (%d bytes)' % size)
     else:
-        bad += ['boot argument "%s" asks for storage' % n for n, _ in storage_words(a.args)]
+        bad += ['boot argument "%s" asks for storage' % n for n, v in storage_words(a.args) if not (a.usb_root and (n, v) == ('ufs_root', 'usb'))]
+        if a.usb_root and first(a.args, 'ufs_root') != 'usb':
+            bad.append('boot argument "ufs_root=usb" is missing')
     for line in bad:
         print('audit-image:', line, file=sys.stderr)
     if bad:
         sys.exit('audit-image: FAILED, no image made')
-    print('audit-image: ok (%s)' % ('no write path to storage in the shim, the kernel configuration or the command line' if not a.ufs_ro else
-          'the UFS host is read only: the driver refuses writes for this SoC, and the command line asks for none'))
+    print('audit-image: ok (%s)' % (
+        'the UFS host is read only: the driver refuses writes for this SoC, and the command line asks for none' if a.ufs_ro else
+        'storage is written, the partition %s alone: the driver\'s guard refuses every other' % own if own else
+        'no word about the phone\'s storage; the root comes over the cable and its writes stay in memory' if a.usb_root else
+        'no write path to storage in the shim, the kernel configuration or the command line'))
 
 
-main()
+if __name__ == '__main__':
+    main()

@@ -10,8 +10,8 @@ boot shim, the shim starts `xnuloader`, the loader starts XNU.
 **Two lines, both QEMU only.** The iOS 16.5 kernel (xnu-8796, `frankel_defconfig`) reached SpringBoard in QEMU on 6 November
 2026, on QEMU's UFS device. The iOS 27 kernel is the machine configuration `FRANKEL` of
 [Scion-Project/xnu](https://github.com/Scion-Project/xnu) (`scion/xnu-12377`, since 17 November): one tree with the Galaxy S9's,
-not a fork of it. In QEMU it starts all eight cores and runs iOS 27's `launchd` boot tasks, and stops at `mount-phase-1`
-because the storage driver never writes on this SoC. Its record is scion-kernel's
+not a fork of it. In QEMU it starts all eight cores and runs iOS 27's `launchd`, `backboardd` and `SpringBoard` off QEMU's UFS
+(23 December). Its record is scion-kernel's
 [docs/ios27/PIXEL10.md](https://github.com/Scion-Project/scion-kernel/blob/main/docs/ios27/PIXEL10.md). The Pixel 10 route that
 has run on a phone is the other one, the virtual machine in the [Scion app](https://github.com/Scion-Project/scion).
 
@@ -45,10 +45,14 @@ phone's: its configuration, its facts, its image script.
 | `device.conf` | the phone, and how far each part works (`status` lines) |
 | `configs/frankel_defconfig` | `#include common_defconfig`, `lga.config`, `frankel.config`: `make frankel_defconfig` |
 | `configs/frankel.config` | the phone's own: every common driver left out (they are Qualcomm's, Samsung's and QEMU's), no firmware, no storage |
-| `configs/frankel_ufs.config`, `frankel_ufs_defconfig` | the same with the kernel's own UFS driver for Google's host, **read only**, and what reads its firmware from the phone's own `/vendor`, each off until asked for: Wi-Fi (`lga_wifi=`), Bluetooth (`lga_bt=`) and the start of the always-on core (`lga_aoc=`): `make frankel_ufs_defconfig` |
+| `configs/frankel_ufs.config`, `frankel_ufs_defconfig` | the same with the kernel's own UFS driver for Google's host, **read only**, and what reads its firmware from the phone's own `/vendor`, each off until asked for (Wi-Fi, Bluetooth, the modem, the cameras, sound), and iOS's root in RAM or over USB: `make frankel_ufs_defconfig` |
+| `configs/boot_safe.config`, `boot_daily.config` | the two boot profiles: arguments only, the same kernel (`mkimage.sh -I -p safe`, or `make frankel_safe_defconfig`) |
+| `docs/drivers.md` | every driver: its setting, the arguments of its first look and of daily use, what has to be seen before |
+| `SECOND-TEST.md` | the second day: from the first look at the storage to iOS's Home screen, nothing written to the phone |
+| `mkimage-test.sh` | what `mkimage.sh` and `audit-image.py` let through: the profiles, the ways to the root, never more than two cores without `lga_thermal=2` |
 | `first-images.sh` | the images of the first evening, iOS 27's kernel, one core, in the order to run them (FIRST-TEST.md) |
-| `mkimage.sh` | the boot image for one run (`-U STEP` the UFS route, `-F FW` its cold bring-up, `-C` eight cores, `-K` the frame kicker) |
-| `audit-image.py` | refuses an image with a write path to storage; `--ufs-ro` allows only the read-only UFS route and checks its command line, and `ufs_native_cold` against its own copy of that code's lists |
+| `mkimage.sh` | the boot image for one run (`-I` iOS 27, `-p` a boot profile, `-R` where iOS's root is, `-U STEP` the UFS route, `-F FW` its cold bring-up, `-C` eight cores, `-K` the frame kicker) |
+| `audit-image.py` | refuses an image with a write path to storage, or with more than two cores and nothing that watches the heat; `--ufs-ro` allows only the read-only UFS route and checks its command line, and `ufs_native_cold` against its own copy of that code's lists |
 | `ufs-phy-fw.py` | the UFS M-PHY firmware out of your factory image's `vendor_boot.img`, for `mkimage.sh -F`; never committed |
 
 Changes this port made to the common repository (branch `device/pixel10`): `xnuloader/loader.c` `platform_frankel` (and
