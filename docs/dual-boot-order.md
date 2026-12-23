@@ -1,62 +1,101 @@
 <!-- SPDX-License-Identifier: MIT-0 -->
-# Android and iOS on one Pixel 10: what the owner does
+# Android and iOS on one Pixel 10: room for iOS, on the empty phone
 
-Status: **a proposal, tried on disk images only. No step here has been done on this phone.** Why it is so: [dual-boot.md](dual-boot.md).
-Every step that writes is typed by the owner, or done with him present and his yes to that step. The times are estimates.
+Status: **tried on disk images only. No step here has been done on this phone.** Why it is so: [dual-boot.md](dual-boot.md).
+For a 128 GB phone with Google's build CP4A.261205.008.B3, freshly installed and **empty**: everything in Android is erased. About 45 minutes,
+the changing of the table itself a few seconds. Everything is typed on the Mac, in the folder prepared for this:
 
-**Now or later?** Now: A and B in one go, right after the fresh installation, before Android is set up. A needs a wipe of Android in any case, and
-if something fails in B on an empty Android, nothing is lost. Later changes of the split (B alone) do not wipe, but then there is something to lose.
+    cd ~/pixel10-split      # lga-split/ (scion-kernel, tools/), init_boot-google.img, init_boot-root.img, KernelSU.apk
 
-## Before
+**Stop** at any line that says `REFUSED`, `FAILED` or `STOPPED`, or at anything that looks other than written here. Leave the phone on and on the cable, and ask.
+Nothing before step 5 changes the table. Before the start: battery above 60 %, a good cable, **no other phone on the Mac**.
 
-- The phone charged above 60 %, a cable that has never failed, the computer on mains.
-- The factory image and the full OTA **of the build that is on the phone**, checked against Google's checksums.
-- Anything in Android that matters, saved. Part A erases it.
-- Still to be made for the phone: a small program that does the shrink with its check, and writes the table. The tools of today
-  refuse to touch anything but disk images. It comes after the owner's yes to this page.
-- Never typed in this whole procedure after the split: `flash-all`, `fastboot erase userdata`, and `fastboot flash userdata` in the boot loader's own fastboot.
+## 1. Android for an hour, with root (10 minutes)
 
-## A. The wipe, and iOS's first partition (about an hour; Android gone for about 20 minutes)
+1. After `flash-all`, start Android and skip everything: no account, no fingerprint, no PIN. Turn on USB debugging, and "Always allow" for this Mac.
+2. `adb reboot bootloader`, then `fastboot flash init_boot init_boot-root.img`, then `fastboot reboot`.
+   This is Google's own start image with KernelSU added. Google's goes back in step 6.
+3. `adb install KernelSU.apk`. Open KernelSU on the phone, Superuser, and allow **Shell**.
+4. `adb shell su -c id` has to say `uid=0(root)`.
 
-1. Install the factory image (`flash-all`). Start Android once, skip every account, allow USB debugging. **From here on `flash-all` is not used again.**
-2. Root for this hour: KernelSU's `init_boot` for the same build is flashed (`fastboot flash init_boot`). It is a changed copy of
-   Google's; the original is kept beside it. It cannot be started from RAM alone: the boot loader takes that part from the flash.
-3. Read only, to the computer, and read back: the table (first 6 and last 5 blocks of unit 0), and `persist`, `efs`, `efs_backup`,
-   `modem_userdata`, `misc`, `frp`, `metadata`, `trusty_persist`, `bl_data`, `devinfo`. They hold the phone's identity: they stay on his computer.
-4. `split.py plan ... --claim` on the saved table. It must say exactly: one entry changed, `userdata_exp.ai` to `ios_system`. Any refusal ends the day.
-5. The table is written (11 blocks), read back, and the phone goes straight to fastboot: `fastboot -w`. Android makes `/data` again at its first start.
-6. Check: Android starts; `/data` is one device; the table reads as planned; phone calls, Wi-Fi and fingerprint work.
-7. **The rehearsal of the way back.** The first 8 KB of `userdata` are saved to the computer as they lie there (encrypted: they must not contain
-   f2fs's mark). `fastboot reboot fastboot`; `fastboot getvar is-userspace` must say `yes`, else stop; `fastboot flash userdata` with that same file;
-   restart. Android has to start as before. **If it does not: `fastboot -w`, no shrink, and we talk.**
+## 2. The save (reads only)
 
-## B. Room for iOS (about 30 minutes; Android gone for one restart)
+    python3 lga-split/split.py save save
 
-1. No update pending (Settings, System, Software update), root as in A2, charged above 60 % and on the cable. Later on also a fresh backup of what matters.
-2. `split.py plan ... --ios 32 --used <what Android holds>`: only `userdata` shorter and `ios_data` new.
-3. The first 8 KB of `userdata` saved again, to the computer, right before the next step.
-4. On the running Android: the volume is shrunk, **checked for the kernel's leftover record**, and only then the table written; restart.
-5. Check as in A6, and later on a few of the owner's own files.
-6. Root removed: Google's own `init_boot` flashed back (`fastboot flash init_boot`). Android is stock again but for the table.
+Seen: three files with their numbers, and `Google's table, both copies whole: 35 partitions, 31147008 blocks.`
+Copy the folder `save` to a second place. It is the way back.
 
-iOS's images go to `ios_system` and `ios_data` after that; the chooser goes into `boot` last, when iOS has started from RAM.
+## 3. First rehearsal: the table written over itself (changes nothing)
 
-## What can go wrong
+    python3 lga-split/split.py rehearse save
 
-| what | what happens | the way back |
-|---|---|---|
-| The cut of power while the table is written | on images: the old or the new table, always whole | the same command again, or the old table from the backup |
-| The cut of power while the volume is shrunk | on images: it starts, at the old or the new size, every file there | the shrink again |
-| The same, in the few milliseconds between the volume's two records of its size | on images: **Android does not start** and does not mend it; every file is still there | the 8 KB of B3 written back as in A7; tested on images, on the phone only after A7 |
-| Android says its data is damaged and offers to erase it | usually the table and the volume do not agree, or Google's table came back | **do not accept**. The saved table is written back |
-| Android does not start at all | fastboot still works: none of this writes a boot loader | Google's `boot` and `init_boot` flashed; then the saved table |
-| The table is broken on both ends | no Android, no root; perhaps no partition known to fastboot | the factory image's boot loader package has a table; whether flashing it writes it is not known. **The one risk without a tried way back** |
-| An OTA | iOS stays, the chooser is gone, Android starts directly | the chooser made again with the new build's kernel, `fastboot flash boot` |
+Seen: `nothing: every block is written with what it holds`, and a last line with `--yes` and a number. The same command again with that ending:
 
-## All the way back to stock
+    python3 lga-split/split.py rehearse save --yes NUMBER
 
-1. iOS's data saved. Root as in A2.
-2. The saved Google table is written back (`split.py back` shows how on an image).
-3. `fastboot -w`, or `flash-all` of the build installed or a newer one. Both systems' data is gone; the phone is as from the shop, still unlocked.
+Seen: `Done: written, and read back`. Then `adb reboot`: Android has to start as before. If it does not: stop; the storage does not take writes as we think.
 
-The boot loader stays unlocked throughout, and Android shows it. Locking it again is not part of this.
+## 4. Second rehearsal: 8 KB through fastbootd (changes nothing)
+
+This is the way a later, smaller change could be mended if Android did not start. Now it costs at most an empty Android.
+
+    adb reboot fastboot
+    fastboot getvar is-userspace                              # has to say: yes. If not: fastboot reboot, and skip this step
+    fastboot flash userdata save/userdata-first-8k.bin
+    fastboot reboot
+
+Android has to start as before. If it asks to erase the data: say yes, tell us, and begin again at 1. The split can still be done; the later changes without a wipe wait.
+
+## 5. The split (only after your yes)
+
+    python3 lga-split/split.py split save
+
+Seen: `userdata_exp.ai` gone, `userdata` 69.28 GiB, `ios_system` 8.00, `ios_data` 32.00, and a number. **This is the moment to say yes or no.** For other sizes add
+for example `--ios 32` (all of iOS's room) or `--system 24` (`ios_system`'s part), here and in the next line.
+
+    python3 lga-split/split.py split save --yes NUMBER
+
+Seen: `Done: written, and read back from the storage; both copies are whole.`, and three sizes for step 6. Anything else: do not restart; run the same command without `--yes`, it says what is there.
+Changed your mind? As long as step 6 has not begun, `restore` (below) and nothing is lost.
+
+## 6. Google's start image back, and a new Android
+
+    adb reboot bootloader
+    fastboot flash init_boot init_boot-google.img
+    fastboot reboot fastboot
+    fastboot getvar is-userspace                              # yes. If not: stop here
+    fastboot getvar partition-size:userdata                   # 0x1151A00000, as step 5 said
+    fastboot getvar partition-size:ios_system                 # 0x200000000
+    fastboot getvar partition-size:ios_data                   # 0x800115000
+    fastboot erase userdata
+    fastboot erase metadata
+    fastboot reboot
+
+If a size is missing or another one: do not erase, ask. The first start takes a few minutes. If Android offers "Factory data reset" by itself: accept, it does the same.
+
+Then look: it starts to the welcome page; a call, Wi-Fi, fingerprint work; with USB debugging on, `adb shell df -h /data` says about 69G. Now the phone can be set up for daily use.
+
+## From now on
+
+- **Never** `flash-all`, never the boot loader package: they may write Google's table back. Updates come as usual, over the air. After one, iOS's room is still there.
+- "Erase all data" in Android's settings only empties Android. iOS's room stays.
+
+## If something goes wrong
+
+| what is seen | what to do |
+|---|---|
+| The cable came off or the Mac stopped during step 5 | the phone finishes by itself. Run step 5's first command again: it says `already so`, or goes on |
+| The phone went off during step 5 | start it. On images it came up with the old or the new table, always a whole one. Old: Android starts, step 5 again. New: go to step 6 |
+| Android does not start after step 5 | that is expected, its data has moved. Go to step 6 |
+| Android does not start after step 6 | `adb` and root are gone, fastboot is not. Recovery, "Wipe data/factory reset", once. If that does not help: ask, erase nothing else |
+| fastboot shows no partitions at all | both copies of the table are gone: never seen in any cut on images. Stop. **The one case without a tried way back** |
+
+## All the way back to Google's table
+
+With root as in step 1 (`split.py` needs Android running):
+
+    python3 lga-split/split.py restore save                   # shows it, with a number
+    python3 lga-split/split.py restore save --yes NUMBER
+
+Then `adb reboot bootloader` and `flash-all` of the build that is installed, or a newer one: with Google's table it may be used again. Everything of both systems is
+gone, and the phone is as from the shop, still unlocked.
