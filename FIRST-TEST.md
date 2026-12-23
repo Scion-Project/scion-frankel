@@ -18,23 +18,44 @@ same build afterwards puts it in the other slot too. All of this is the owner's 
 it. Before the unlock, restart Android once and read `adb shell dumpsys dropbox --print SYSTEM_LAST_KMSG`. `run.sh` ends with 3 when
 the image was sent and Android came back but there is no log: not a failed run by itself, go by photographs of the screen.
 
-`devices/frankel/first-images.sh KERNEL OUTDIR` builds seven images that run from RAM and restart the phone by themselves. After
-Android's setup, with USB debugging on and the phone on the Mac's cable, one line each, in this order:
+`devices/frankel/first-images.sh KERNEL OUTDIR` builds images that run from RAM and restart the phone by themselves, with a
+`README.txt` that says which kernel they carry and each one's question and arguments. After Android's setup, with USB debugging on
+and the phone on the Mac's cable, one line each, in this order:
 
 | `devices/frankel/run.sh IMAGE` | The question | Good | If not |
 |---|---|---|---|
 | `1-probe.img` | does `fastboot boot` take our image, and does a picture reach the panel | bands in the lower half of the screen (the table below), Android back in half a minute | still in fastboot: the boot loader refused it; `phone.txt` and `fastboot.txt` say how |
 | `2-xnu-1cpu.img` | does XNU start on Google's core, and does its log live through the restart | `run.sh` counts lines with "Darwin Kernel Version" and "lga_restart" | no log: photograph the screen at 10, 30 and 50 s |
-| `3-xnu-8cpu.img` | do all eight cores come up | eight "came alive" lines in the log | the log's last `SWEET CPU` line names the core that did not |
-| `4-cpm-look.img` | does the power controller answer (reads only) | `lga_cpm:` lines with version 2 | stop here: the next image needs it |
-| `5-usb.img` | the kernel's log and console over the cable, 5 minutes | the Mac shows a serial port, `1209:0001` | the log's `lga_usb:` lines name the step |
+| `3-buttons.img` | do the power and volume keys read right; for 2 minutes press volume up, volume down and power in turn, briefly (hold none: a long Power press cuts the log) | `lga_keys: ... down` and `up` with the right name for each press, and no such lines while nothing is touched | `lga_keys:` lines say what each pad read at the start |
+| `4-cpm-look.img` | does the power controller answer (reads only) | `lga_cpm:` lines with version 2 | stop here: 5, 7 and all after them need it |
+| `5-usb.img` | the kernel's log and console over the cable, 5 minutes; the plug straight into the computer, no hub | the Mac shows a serial port, `1209:0001` | the log's `lga_usb:` lines name the step; its `lga_usbc:` lines say whether the data pins have a way out |
 | `6-storage-look.img` | did the boot loader leave the storage's controller running (its registers are read, nothing is sent to it) | `ufs: own: lga:` lines without `not used:` | the same lines say what is down: the log decides how iOS's storage is started |
-| `7-buttons.img` | do the power and volume keys read right; for 2 minutes press volume up, volume down and power in turn, briefly (hold none: a long Power press cuts the log) | `lga_keys: ... down` and `up` with the right name for each press, and no such lines while nothing is touched | `lga_keys:` lines say what each pad read at the start |
+| `7-sensors-look.img` | do the motion chip and the compass have power, and do they answer (one read of each) | `lga_sensors:` lines with both chips' numbers | the same lines say which supply is off: nothing here switches one on |
+
+What comes next depends on the kernel. With the driver that reads the chip's temperatures (`lga_thermal=`):
+
+| `devices/frankel/run.sh IMAGE` | The question | Good | If not |
+|---|---|---|---|
+| `8-thermal-look.img` | does every temperature sensor answer (one question each) | a reading for each, 25 to 60 degrees on a cool phone | stop: no image with more cores without these |
+| `9-thermal-1cpu.img` | do the temperatures settle on one core; a line a second for a minute | they stop rising in the first seconds | a steady climb: a core that never sleeps. No more cores until that is found |
+| `10-xnu-2cpu.img` | does a second core start, 20 seconds | one "came alive" line more, temperatures that settle again | the log's last `SWEET CPU` line names the core |
+| `HOLD-11-xnu-8cpu.img` | do all eight, 20 seconds; **not before the logs of 9 and 10 were read** and show settled temperatures | eight "came alive" lines | the same |
+
+With a kernel that has no such driver there is one more only, `8-xnu-2cpu.img`: two cores for 20 seconds, and only if the phone
+stayed cool to the hand in all the others. There is no eight-core image then.
+
+**Why one core.** Heat. This chip went from 40 to 103 degrees in about two seconds with eight busy cores, measured under a mainline Linux on a Pixel 10 Pro Fold
+([pixel10-thermal.md](https://github.com/Scion-Project/scion-kernel/blob/main/docs/pixel10-thermal.md)), and Android's
+own protection is not there when our kernel runs: while `lga_thermal` is off, nothing in this kernel protects the phone. A core that
+spins where it should sleep is a busy core, and nobody has seen yet that ours sleep on this phone. If the phone gets hot
+to the hand in any run, hold Power until it restarts.
 
 They have a small root in RAM: process 1 says hello and waits. No iOS screen comes out of these. A picture is not needed for any of
 them but the first if the log comes back: then the log is the result. Stop at the first one that fails and read its log before the next.
-What each switches: 1 to 3 start frames of the display the boot loader set up; 4 reads; 5 has the power controller switch the USB
-port's own power domains, clocks and resets; 6 and 7 read. No voltage is set and nothing is written to storage by any of them.
+What each switches: every image starts frames of the display the boot loader set up; 5 has the power controller switch the USB
+port's own power domains, clocks and resets; 7 pulls the two chips' own wires low and lets go, as
+a bus does, and puts them back; the others read. No
+supply is switched on, no voltage is set and nothing is written to storage by any of them.
 
 **Read this before anything.** Nothing here has ever run on a Pixel 10. The images are made to run from RAM and write nothing to the
 phone (a build-time audit refuses any path to storage: `audit-image.py`, `socs/lga/shim/audit.py`), but they have not been seen on a phone,
