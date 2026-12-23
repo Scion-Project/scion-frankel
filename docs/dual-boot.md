@@ -158,7 +158,7 @@ On an image as large as the phone's unit 0 (118.8 GiB), without cuts:
 | what | result |
 |---|---|
 | `/data` of two partitions, as Google ships it, shrunk by the kernel | refused (24 and 8 GiB), or **the whole filesystem stops** (7 and 1 GiB, EIO). With the AI file deleted first: 24 and 8 GiB refused; 7 GiB goes through and leaves a volume `fsck.f2fs` finds errors in |
-| the same on a small image split with the AI partition kept: 0.05, 0.2 and 0.9 GiB | our tool refuses before it asks the kernel; the kernel, asked all the same, refuses too; every file right after it |
+| the same on a small image split with the AI partition kept: 0.05, 0.2 and 0.9 GiB | our tool refuses before it asks the kernel. Asked all the same, the kernel stops the filesystem at the first two (EIO) and refuses the third; after a restart every file is right |
 | `/data` of `userdata` alone, 24 GiB given up while mounted | 6.5 s; all 300 MB of checksummed files right, `fsck.f2fs` finds nothing |
 | the same with an update pending (checkpoints off) | refused by the kernel, as wanted |
 | 32 GiB given up | 3.9 s; Android keeps 69.3 GiB; files right, nothing found; and again after giving it back with `grow` |
