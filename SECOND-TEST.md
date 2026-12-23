@@ -55,8 +55,8 @@ long work (iOS registering its programs) is done again each time.
 **A root with its programs registered already.** That work can be done once, on the computer: run the root in the emulator from a partition
 it may write (`ufs_root=ios ufs_native_allow=ios`) until the Lock Screen is drawn, stop, and keep that image. Started again with its writes in
 memory it drew the Lock Screen in about 4 minutes instead of 48, with this file's safe profile and two cores, and a swipe opened the Home
-Screen. The journal the kernel leaves has 4096-byte sectors, which macOS does not replay: `fsck_hfs -fy`, then turn journalling off and on
-again, until `fsck_hfs -fn` finds nothing; then `check-root.sh`. `first-springboard.sh -y -r root-registered.img` serves it. It has run in the
+Screen. The journal the kernel leaves has 4096-byte sectors, which macOS does not replay: `fsck_hfs -fy`, then clear the
+journal's bit (0x2000 of the attributes) in both volume headers, `diskutil enableJournal`, and `fsck_hfs -fn` finds nothing; then `check-root.sh`. `first-springboard.sh -y -r root-registered.img` serves it. It has run in the
 emulator only, and what iOS stored there about its device was stored there too: on anything odd, go back to `root-frankel.img`.
 
 **Steps 5 and 6 as one command.** [`first-springboard.sh`](first-springboard.sh) in a folder with the root, the two images and their sums:
