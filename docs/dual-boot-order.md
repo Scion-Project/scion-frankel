@@ -7,9 +7,9 @@ the changing of the table itself a few seconds. Everything is typed on the Mac, 
 
     cd ~/pixel10-split      # lga-split/ (scion-kernel, tools/), init_boot-google.img, init_boot-root.img, KernelSU.apk
 
-**The size to choose** (step 5): **32 GiB for iOS**, which leaves Android 77 of today's 109. iOS can get more later without a wipe of Android; Android getting
-room back later most likely costs one. The other choice is 40 for iOS, 69 for Android. Google's 8 GiB of preloaded AI packages go either way; Android
-can most likely fetch them again by itself (not proven).
+**The size to choose** (step 5): **32 GiB for iOS**, which leaves Android 69 for itself, of today's 101. The other choice is 40 for iOS, 61 for Android.
+**Google's 8 GiB of AI packages stay** (the partition `userdata_exp.ai`): no step here writes into them. The price: **another size later, for either side,
+wipes Android again**, and iOS's data has to be saved and put back. So choose with room to spare.
 
 **The root of step 1, in one line**: KernelSU is an open-source program that gives `adb` full power over Android for this hour; it sits in a changed copy of
 Google's own start image and is gone when step 6 puts Google's back. It is KernelSU 3.3.2 from github.com/tiann/KernelSU (releases; the checksums are the ones published
@@ -35,7 +35,8 @@ Nothing before step 5 changes the table. Before the start: battery above 60 %, a
 
     python3 lga-split/split.py save save
 
-Seen: three files with their numbers, and `Google's table, both copies whole: 35 partitions, 31147008 blocks.`
+Seen: three files with their numbers, `Google's table, both copies whole: 35 partitions, 31147008 blocks.`, and
+`userdata_exp.ai: holds a volume: Google's AI packages.` If the last one says `EMPTY`: Android has given the packages up already. Ask before step 6.
 Copy the folder `save` to a second place. It is the way back.
 
 ## 3. First rehearsal: the table written over itself (changes nothing)
@@ -48,27 +49,21 @@ Seen: `nothing: every block is written with what it holds`, and a last line with
 
 Seen: `Done: written, and read back`. Then `adb reboot`: Android has to start as before. If it does not: stop; the storage does not take writes as we think.
 
-## 4. Second rehearsal: 8 KB through fastbootd (changes nothing)
+## 4. Left out
 
-This is the way a later, smaller change could be mended if Android did not start. Now it costs at most an empty Android.
-
-    adb reboot fastboot
-    fastboot getvar is-userspace                              # has to say: yes. If not: fastboot reboot, and skip this step
-    fastboot flash userdata save/userdata-first-8k.bin
-    fastboot reboot
-
-Android has to start as before. If it asks to erase the data: say yes, tell us, and begin again at 1. The split can still be done; the later changes without a wipe wait.
+(It rehearsed the repair of a later change without a wipe. With Google's AI partition kept there is no such change.)
 
 ## 5. The split (only after your yes)
 
     python3 lga-split/split.py split save
 
-Seen: `userdata_exp.ai` gone, `userdata` 77.28 GiB, `ios` 32.00, and a number. **This is the moment to say yes or no.** For the other size add `--ios 40`, here and
-in the next line.
+Seen: `userdata` 69.28 GiB, `ios` 32.00, `userdata_exp.ai: stays, not one block of it is written`, and a number. **This is the moment to say yes or no.**
+For the other size add `--ios 40`, here and in the next line.
 
     python3 lga-split/split.py split save --yes NUMBER
 
-Seen: `Done: written, and read back from the storage; both copies are whole.`, and two sizes for step 6. Anything else: do not restart; run the same command without `--yes`, it says what is there.
+Seen: `Done: written, and read back from the storage; both copies are whole.`, `userdata_exp.ai: holds a volume`, and three sizes for step 6.
+Anything else: do not restart; run the same command without `--yes`, it says what is there.
 Changed your mind? As long as step 6 has not begun, `restore` (below) and nothing is lost.
 
 ## 6. Google's start image back, and a new Android
@@ -77,20 +72,26 @@ Changed your mind? As long as step 6 has not begun, `restore` (below) and nothin
     fastboot flash init_boot init_boot-google.img
     fastboot reboot fastboot
     fastboot getvar is-userspace                              # yes. If not: stop here
-    fastboot getvar partition-size:userdata                   # 0x1351A1A000, as step 5 said (0x1151A1A000 with 40 for iOS)
+    fastboot getvar partition-size:userdata_exp.ai            # 0x200000000, as step 5 said
+    fastboot getvar partition-size:userdata                   # 0x1151A1A000 (0xF51A1A000 with 40 for iOS)
     fastboot getvar partition-size:ios                        # 0x8000FB000 (0xA000FB000)
     fastboot erase userdata
     fastboot erase metadata
     fastboot reboot
 
-If a size is missing or another one: do not erase, ask. The first start takes a few minutes. If Android offers "Factory data reset" by itself: accept, it does the same.
+If a size is missing or another one: do not erase, ask. Erase these two and nothing else: never `userdata_exp.ai`.
+The first start takes a few minutes. If Android offers "Factory data reset" by itself: accept, it does the same.
 
-Then look: it starts to the welcome page; a call, Wi-Fi, fingerprint work; with USB debugging on, `adb shell df -h /data` says about 77G (69G). Now the phone can be set up for daily use.
+Then look: it starts to the welcome page; a call, Wi-Fi, fingerprint work; with USB debugging on, `adb shell df -h /data` says about 77G
+(69G), some 9 of them used already: 8 are the AI partition. And `adb shell getprop persist.vendor.intelligence` says `on`: the packages are in use. If it says
+anything else, Android may have given their room to its data; nothing else is broken, but do not set the phone up yet, ask
+([dual-boot.md](dual-boot.md), "If the AI packages are gone"). Now the phone can be set up for daily use.
 
 ## From now on
 
 - **Never** `flash-all`, never the boot loader package: they may write Google's table back. Updates come as usual, over the air. After one, iOS's room is still there.
-- "Erase all data" in Android's settings only empties Android. iOS's room stays.
+- "Erase all data" in Android's settings only empties Android. iOS's room stays, and so do the AI packages.
+- Another size: the way back below as far as `restore`, then step 5 with the new size, then step 6. Android is empty after it. iOS's volume has to be made again too.
 
 ## If something goes wrong
 
