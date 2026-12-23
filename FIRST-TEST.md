@@ -44,7 +44,7 @@ What comes next depends on the kernel. With the driver that reads the chip's tem
 With a kernel that has no such driver there is one more only, `8-xnu-2cpu.img`: two cores for 20 seconds, and only if the phone
 stayed cool to the hand in all the others. There is no eight-core image then.
 
-**Why one core.** Heat. This chip went from 40 to 103 degrees in about two seconds with eight busy cores, measured under Android
+**Why one core.** Heat. This chip went from 40 to 103 degrees in about two seconds with eight busy cores, measured under a mainline Linux on a Pixel 10 Pro Fold
 ([pixel10-thermal.md](https://github.com/Scion-Project/scion-kernel/blob/main/docs/pixel10-thermal.md)), and Android's
 own protection is not there when our kernel runs: while `lga_thermal` is off, nothing in this kernel protects the phone. A core that
 spins where it should sleep is a busy core, and nobody has seen yet that ours sleep on this phone. If the phone gets hot
