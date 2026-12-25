@@ -16,6 +16,7 @@ ok() { checks=$((checks + 1)); if ! eval "$1"; then fails=$((fails + 1)); echo "
 cat > "$T/bin/adb" <<'FAKE'
 #!/bin/bash
 F=$FAKE; echo "adb $*" >> "$F/calls"; st=$(cat "$F/state")
+[ -f "$F/others" ] && LOG='[    0.000000] Booting Linux on physical CPU 0x0000000000' ||
 LOG='shim: hello
 Darwin Kernel Version 25.5.0
 lga_restart: restart (PSCI 84000009)'
@@ -29,6 +30,8 @@ shell)
 	"getprop ro.product.device") cat "$F/device" ;;
 	"getprop ro.build.id") echo CP3A.261005.005 ;;
 	"getprop sys.boot_completed") echo 1 ;;
+	"getprop ro.boot.slot_suffix") echo "_$(cat "$F/slot" 2>/dev/null || echo a)" ;;
+	"dumpsys battery") printf 'Current Battery Service state:\r\n  level: %s\r\n  temperature: %s\r\n' "$(cat "$F/level" 2>/dev/null || echo 80)" "$(cat "$F/tenths" 2>/dev/null || echo 270)" ;;
 	"cat /sys/fs/pstore/console-ramoops-0") [ "$(cat "$F/pstore")" = direct ] && echo "$LOG" || { echo "cat: Permission denied" >&2; exit 1; } ;;
 	"su -c 'cat /sys/fs/pstore/console-ramoops-0'") [ "$(cat "$F/pstore")" = su ] && echo "$LOG" || { echo "/system/bin/sh: su: inaccessible or not found" >&2; exit 127; } ;;
 	*) echo "fake adb: shell $*?" >&2; exit 9 ;;
@@ -49,22 +52,27 @@ cat > "$T/bin/fastboot" <<'FAKE'
 #!/bin/bash
 F=$FAKE; echo "fastboot $*" >> "$F/calls"; st=$(cat "$F/state")
 case "$1" in
-devices) [ "$st" = fastboot ] && printf 'SERIAL123\tfastboot\n'; true ;;
+devices) [ "$st" = leaving ] && { echo fastboot > "$F/state"; exit 0; }
+	[ "$st" = fastboot ] && printf 'SERIAL123\tfastboot\n'; true ;;
 getvar)
 	[ "$st" = fastboot ] || { echo "< waiting for any device >" >&2; exit 1; }
 	case "$2" in
 	product) v=$(cat "$F/product") ;; unlocked) v=$(cat "$F/unlocked") ;; serialno) v=SERIAL123 ;;
-	version-bootloader) v=frankel-16.0-1234 ;; current-slot) v=a ;; max-download-size) v=0x10000000 ;; *) v= ;;
+	version-bootloader) v=frankel-16.0-1234 ;; current-slot) v=a ;; max-download-size) v=0x10000000 ;;
+	slot-successful:b) v=$(cat "$F/b-good" 2>/dev/null || echo yes) ;; slot-successful:a) v=yes ;; slot-unbootable:*) v=no ;; slot-retry-count:*) v=3 ;;
+	*) v= ;;
 	esac
 	echo "$2: $v" >&2; echo "Finished. Total time: 0.001s" >&2 ;;
 boot)
 	if [ "$(cat "$F/boot")" = ok ]; then echo "Sending 'boot.img' (65536 KB) OKAY" >&2; echo "Booting OKAY" >&2; echo android > "$F/state"
+	elif [ "$(cat "$F/boot")" != refuse ]; then echo "Booting OKAY" >&2; echo leaving > "$F/state"     # once or always: it comes back here
 	else echo "FAILED (remote: 'image verification failed')" >&2; exit 1; fi ;;
-reboot) echo android > "$F/state" ;;
+reboot) if [ "$(cat "$F/boot")" = always ]; then echo leaving > "$F/state"; else echo android > "$F/state"; fi ;;
 *) echo "fake fastboot: $1?" >&2; exit 9 ;;
 esac
 FAKE
-chmod +x "$T/bin/adb" "$T/bin/fastboot"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/sleep"         # a made-up phone keeps nobody waiting
+chmod +x "$T/bin/adb" "$T/bin/fastboot" "$T/bin/sleep"
 export PATH="$T/bin:$PATH"
 
 # an image as mkimage.sh makes them (the magic, 64 MiB), sparse
@@ -141,6 +149,30 @@ suite() {
 	phone fastboot frankel frankel yes refuse direct; run "$T/good.img"
 	ok '[ "$(rc)" != 0 ] && [ "$(sent "fastboot reboot")" = 1 ] && grep -q "^refused" "$T"/runs/*/how.txt' "a refused image: one fastboot reboot, how.txt says refused"
 
+	# it comes back into fastboot instead of Android: written down, restarted once, never twice
+	phone fastboot frankel frankel yes once direct; run "$T/good.img"
+	ok '[ "$(rc)" = 0 ] && [ "$(sent "fastboot reboot")" = 1 ] && grep -q "^slot-retry-count:a: 3" "$T"/runs/*/after.txt && [ "$(logs | wc -l | tr -d " ")" = 3 ]' "back in fastboot once: after.txt, one fastboot reboot, the log"
+	phone fastboot frankel frankel yes always direct; run -w 60 "$T/good.img"
+	ok '[ "$(rc)" = 1 ] && [ "$(sent "fastboot reboot")" = 1 ] && [ "$(sent "fastboot boot")" = 1 ] && grep -q "STOP" "$T/out"' "back in fastboot again: it stops there"
+
+	# what the boot loader says of the slots is kept; another slot than before the run is said; one that is not good too
+	phone android frankel frankel yes ok direct; run "$T/good.img"
+	ok 'grep -q "^slot-successful:b: yes" "$T"/runs/*/phone.txt && ! grep -q "NOTE\|STOP" "$T/out"' "both slots are written down, and good"
+	phone android frankel frankel yes ok direct; echo b > "$FAKE/slot"; run "$T/good.img"
+	ok 'grep -q "STOP: Android came back from slot b" "$T/out"' "Android from the other slot is said"
+	phone android frankel frankel yes ok direct; echo no > "$FAKE/b-good"; run "$T/good.img"
+	ok '[ "$(rc)" = 0 ] && grep -q "does not call slot b good" "$T/out"' "a second slot that is not good is said"
+
+	# a warm phone, an empty battery: not even restarted
+	phone android frankel frankel yes ok direct; echo 401 > "$FAKE/tenths"; run "$T/good.img"
+	ok '[ "$(rc)" = 1 ] && [ "$(sent "adb reboot")" = 0 ] && grep -q "warm" "$T/out"' "a warm phone: nothing sent"
+	phone android frankel frankel yes ok direct; echo 29 > "$FAKE/level"; run "$T/good.img"
+	ok '[ "$(rc)" = 1 ] && [ "$(sent "adb reboot")" = 0 ]' "a battery nearly empty: nothing sent"
+
+	# the last start's log is Android's own: not taken for the run's
+	phone android frankel frankel yes ok direct; touch "$FAKE/others"; run "$T/good.img"
+	ok '[ "$(rc)" = 3 ] && [ -z "$(logs)" ] && ls "$T"/runs/*/other-start.txt >/dev/null' "somebody else's log: exit 3, kept under another name"
+
 	# -n: looks, sends nothing
 	phone android frankel frankel yes ok direct; run -n "$T/good.img"
 	ok '[ "$(rc)" = 0 ] && [ "$(sent "adb reboot")" = 0 ] && [ "$(sent "fastboot boot")" = 0 ] && [ ! -d "$T/runs" ]' "-n from Android: nothing sent, nothing kept"
@@ -185,10 +217,18 @@ if [ $base_fails -eq 0 ]; then
 	mistake "[ \"\$(head -c 8 \"\$IMG\")\" = 'ANDROID!' ] || die" "[ -n \"\$(head -c 8 \"\$IMG\")\" ] || die" 'a file that is no boot image sent'
 	mistake '[ "$n" -eq 1 ] || die' '[ "$n" -ge 1 ] || die' 'one of two phones picked'
 	mistake '	for v in version-bootloader current-slot max-download-size; do' '	for v in version-bootloader current-slot max-download-size serialno; do' 'the serial number kept'
-	mistake '	fastboot reboot >> "$DIR/fastboot.txt" 2>&1 || true' '	true' 'a phone left in fastboot after a refused image'
+	mistake '	fastboot reboot >> "$DIR/fastboot.txt" 2>&1 || true
+	echo "refused' '	true
+	echo "refused' 'a phone left in fastboot after a refused image'
 	mistake '		rm -f "$LOG"
 		echo "no console' '		echo "no console' 'an empty log left when there is no console'
 	mistake '		exit 3' '		exit 0' 'a run without a log taken for a good one'
+	mistake '		if [ -n "$back" ]; then' '		if false; then' 'a phone that never leaves fastboot restarted again and again'
+	mistake '	elif [ -n "$left" ] || [ $i -gt 60 ]; then' '	elif false; then' 'a phone back in fastboot not noticed'
+	mistake '[ "$now" != "$SLOT" ]; then' 'false; then' 'the other slot not noticed'
+	mistake "-e 'shim:' -e 'Darwin Kernel Version'" "-e 'shim:' -e ''" "Android's log taken for the run's"
+	mistake '[ "${tenths:-0}" -le 400 ] || die' '[ "${tenths:-0}" -le 4000 ] || die' 'an image sent to a hot phone'
+	mistake '[ "${level:-100}" -ge 30 ] || die' 'true || die' 'an image sent to a phone with an empty battery'
 	mistake '	if [ -n "$LOOK" ]; then
 		say "-n: would restart' '	if [ -z "$IMG" ]; then
 		say "-n: would restart' '-n restarts the phone'
