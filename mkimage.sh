@@ -3,8 +3,9 @@
 # The Pixel 10's boot image for one run: the Tensor G5's boot shim (socs/lga/shim: no UEFI, it starts the loader itself)
 # and a payload with everything in it -- the loader, the kernel, the small root, the command line -- in an Android boot
 # image of header v4 with an AVB hash footer (test key), for `fastboot boot`: the phone runs it from RAM and nothing is
-# written to it. The run ends by itself after SECS seconds (loader_return_after=): the loader keeps its log in the
-# ramoops RAM (0x95400000) and restarts the phone.
+# written to it. The run ends by itself after SECS seconds: with -I the kernel restarts the phone (lga_restart_after=); what
+# ends a run that hangs is a watchdog of the chip, below at scion.wdt=. (loader_return_after= only tells the kernel the time
+# on this phone: the loader has no timer here.)
 #
 #   devices/frankel/mkimage.sh [-o xnu-frankel.img] [-k kernel] [-r root.apfs] [-s SECS] [-q] [-f BASE,W,H,STRIDE] [-K] [-P HOLD]
 #                              [-U STEP [-H | -F FW]] [-C] [-I [-p safe|daily] [-R ROOT] [-j ROOT.inject]] [boot-args...]
@@ -113,7 +114,7 @@ if [ -n "$UFS" ]; then
 elif [ -n "$CORES$KICK" ]; then
 	ARGS="$CORES${KICK:+ lga_kick=30}${ARGS:+ $ARGS}"
 fi
-# iOS 27's kernel restarts the phone itself after SECS too (the loader's own timer ends with the loader), and after a panic
+# iOS 27's kernel restarts the phone itself after SECS, and after a panic
 if [ -n "$IOS27" ]; then
 	ARGS="adt_layer=s9 lga_restart_after=$SECS sweetepoch=$(date +%s)${WHERE:+ $WHERE}${INJECT:+ $INJECT}${ARGS:+ $ARGS}"
 	# the profile's arguments, or the .config's own, with this image's over them
@@ -128,6 +129,14 @@ fi
 ARGS="${VERBOSE:+$VERBOSE }$ARGS"
 # the kernel's line holds 607 characters and loses its tail without a word; the loader adds a few of its own
 [ ${#ARGS} -le 560 ] || { echo "mkimage.sh: ${#ARGS} characters of boot arguments: the kernel's line holds 607" >&2; exit 1; }
+# What ends a run that hangs. The boot loader's two watchdogs are stopped by the shim, and lga_restart_after= needs a kernel whose
+# timers still run. So the shim is told to start one again with 100 s, the most its counter holds (scion.wdt=100); a kernel with lga_wdt=N
+# takes it over when its drivers start. Only where the run is then not cut: with lga_wdt=, or when it is over before that time.
+HANGS=
+case " $ARGS " in *" lga_wdt=0 "*) ;; *" lga_wdt="[1-9]*) HANGS=100 ;; esac
+[ -n "$HANGS" ] || [ -z "$IOS27" ] || [ "$SECS" -gt 60 ] || HANGS=100
+if [ -n "$HANGS" ]; then CMDLINE="scion.wdt=$HANGS $CMDLINE"
+else echo "mkimage.sh: a run of $SECS s without lga_wdt=: if it hangs, only a hand on Power ends it, and that can cost the log"; fi
 python3 "$HERE/audit-image.py" --shim socs/lga/shim --config .config $AUDIT ${FW:+--firmware "$FW"} --args "$ARGS $CMDLINE"
 P=$(mktemp "${TMPDIR:-/tmp}/frankel-payload.XXXXXX")
 trap 'rm -f "$P"' EXIT
