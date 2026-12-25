@@ -29,14 +29,14 @@ tree() {        # tree DIR: with this repository's scripts copied, so that a mis
 	echo 'print("shim: a stand-in")' > "$1/socs/lga/shim/audit.py"
 	: > "$1/xnuloader/loader.efi"; : > "$1/kernel"; : > "$1/root"
 	echo 'import sys; open("line", "w").write(sys.argv[sys.argv.index("--cmdline") + 1])' > "$1/xnuloader/mkpayload.py"
-	echo 'pass' > "$1/mkxnuimg.py"
+	echo 'import os; open("bootline", "w").write(os.environ["BOOT_CMDLINE"])' > "$1/mkxnuimg.py"
 }
 config() { python3 "$TOP/tools/hakios-config.py" defconfig "$1" --root "$D" -o "$D/.config" > "$T/cfg" 2>&1 || { cat "$T/cfg"; exit 1; }; }
-mk() { rm -f "$D/line"; (cd "$D" && bash devices/frankel/mkimage.sh -k kernel -r root -o out.img "$@") > "$T/out" 2>&1; }
+mk() { rm -f "$D/line" "$D/bootline"; (cd "$D" && bash devices/frankel/mkimage.sh -k kernel -r root -o out.img "$@") > "$T/out" 2>&1; }
 good() {        # good WHAT "words the line has" "words it has not" -- mkimage's arguments
 	what=$1 has=$2 hasnot=$3; shift 4; [[ -z $ONLY || $what == "$ONLY" ]] || return; checks=$((checks + 1)); bad=
 	mk "$@" || bad="refused: $(grep -v '^mkimage.sh: nothing' "$T/out" | tail -2)"
-	line=" $(cat "$D/line" 2>/dev/null) "
+	line=" $(cat "$D/line" 2>/dev/null) $(cat "$D/bootline" 2>/dev/null) "      # the kernel's words, then the shim's
 	for w in $has; do [[ $line == *" $w "* ]] || bad="$bad; no $w"; done
 	for w in $hasnot; do [[ $line != *" $w"* ]] || bad="$bad; has $w"; done
 	[ -z "$bad" ] || { fails=$((fails + 1)); echo "mkimage-test: FAILED: $what: $bad"; }
@@ -54,11 +54,14 @@ suite() {
 	good "a word over the profile's" "cpus=1 lga_touch=2" "cpus=8 lga_touch=3" -- -I -p daily -R usb cpus=1 lga_touch=2
 	good "a word taken out of it" "cpus=2" "lga_sensors cpus=8" -- -I -p daily -R usb cpus=2 lga_sensors= lga_thermal=
 	good "userdata, read only, as before" "ufs_root=userdata ufs_native_ro=1" "rootrw usb_disk ufs_native_allow" -- -I -U 5
-	good "iOS's own partition" "ufs_root=ios_system ufs_native_allow=ios_system rootrw=1" "ufs_native_ro usb_disk" -- -I -p daily -U 5 -R own:ios_system
+	good "iOS's own partition" "ufs_root=ios ufs_native_allow=ios rootrw=1" "ufs_native_ro usb_disk" -- -I -p daily -U 5 -R own:ios
 	good "USB with the phone's files at hand" "ufs_root=usb usb_disk=1 ufs_native_ro=1" "ufs_native_allow" -- -I -p safe -U 5 -R usb
 	good "two cores without the temperatures" "cpus=2" "lga_thermal" -- -I -U 1 cpus=2
 	printf '# a comment\n/usr/lib/cam.dylib cameracaptured\n/usr/lib/x.dylib a b\n' > "$T/inject"
 	good "the root's libraries" "sweetinject=/usr/lib/cam.dylib,cameracaptured;/usr/lib/x.dylib,a,b" "" -- -I -p safe -R usb -j "$T/inject"
+	good "a hang of a fed kernel" "lga_wdt=60 scion.wdt=100 scion.kick=1" "" -- -I -K -p safe -R usb -s 1800
+	good "nor one whose watchdog is off" "lga_wdt=0" "scion.wdt" -- -I -p safe -R usb -s 1800 lga_wdt=0
+	good "the display probe keeps the boot loader's own" "scion.probe=10" "scion.wdt" -- -P 10 -K
 	config frankel_daily
 	good "the profile out of the configuration" "cpus=8 lga_thermal=2 lga_touch=3" "" -- -I -R usb
 	config frankel_ufs
@@ -82,6 +85,8 @@ suite() {
 	refused "a profile nobody wrote" "safe or daily" -- -I -p fast -R usb
 	refused "a record that is none" "not the record" -- -I -R usb -j /etc/hosts
 	config frankel
+	good "a hang of a short run" "scion.wdt=100" "lga_wdt" -- -I -K -s 60 cpus=1
+	good "a long run nothing feeds is not cut" "lga_restart_after=300" "scion.wdt" -- -I -K -s 300 cpus=1
 	refused "a USB root with the kernel that has none" "CONFIG_HAKIOS_RAM_ROOT" -- -I -R usb
 }
 mistake() {     # mistake FILE <text as it is> <text with the mistake> <what it is> <the check that has to catch it>
@@ -111,6 +116,9 @@ if [ $fails -eq 0 ]; then
 	mistake configs/boot_daily.config 'CONFIG_LGA_THERMAL=2' 'CONFIG_LGA_THERMAL=1' 'a daily profile that only looks at the heat' "daily"
 	mistake configs/boot_safe.config 'CONFIG_CPUS=2' 'CONFIG_CPUS=8' 'a safe profile with eight cores' "safe"
 	mistake mkimage.sh 'AUDIT="--ufs-own .,$OWN"' 'AUDIT=' "iOS's own partition not audited" "Android's data as iOS's own"
+	mistake mkimage.sh '*" lga_wdt="[1-9]*) HANGS=100 ;;' '' 'a kernel that feeds the watchdog, and none started for it' "a hang of a fed kernel"
+	mistake mkimage.sh '[ "$SECS" -gt 60 ] || HANGS=100' '[ "$SECS" -gt 60 ] || :' 'a short run that hangs for ever' "a hang of a short run"
+	mistake mkimage.sh '[ "$SECS" -gt 60 ] || HANGS=100' 'HANGS=100' 'a long run cut after 100 s' "a long run nothing feeds is not cut"
 	mistake mkimage.sh '" ufs_native_ro=1"; [' '; [' 'the read-only word left out' "daily"
 fi
 echo "mkimage-test: $n checks, $fails failed; $mistakes mistakes tried, $uncaught not caught"
