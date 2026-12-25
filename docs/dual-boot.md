@@ -79,8 +79,8 @@ both, as Google ships it.
 change later without a wipe.
 
 **One partition for iOS, called `ios`.** The kernel mounts one HFS Plus volume that holds the root and all of iOS's data (`mkimage.sh -R own:ios`), and its write guard only
-opens a partition whose name begins with `ios`, `scion` or `darwin`. The root as it is built today is a volume of 32 GB with 21 GB of files, so an `ios_system` of 8 GiB beside it
-would hold nothing. (Earlier versions of this page had two partitions.)
+opens a partition whose name begins with `ios`, `scion` or `darwin`. The root as it is built today is a volume of 32 GB with 21 GB of files, so 8 GiB beside it
+would hold nothing. (Earlier versions of this page had two partitions, `ios_system` and `ios_data`: no script or image uses those names.)
 
 ### The first split needs no shrink
 
@@ -241,7 +241,7 @@ Status: **on a cable the pieces exist, not run on a phone; without a cable it is
 
 **On a cable.** With the phone in Android, USB debugging allowed, on a computer that can itself be reached, `run.sh` does
 a whole round: restart into fastboot, send the new image to RAM, wait for Android, fetch the log. Nothing is installed.
-Its limit: no watchdog is armed in these images, so a hang needs a hand on the Power button.
+A hang is ended by the chip's watchdog (`scion.wdt=` until the kernel's drivers run, then `lga_wdt=`), once image `2b-watchdog` has shown that it does.
 
 **Without a cable.** Android cannot do it: writing `boot` or iOS's space needs root there, and this design keeps Android
 stock. So iOS updates itself, and the part that changes often stays out of the `boot` partition:

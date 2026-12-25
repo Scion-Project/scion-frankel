@@ -10,7 +10,7 @@
 #   -n            only check the files and say what state the phone is in; nothing is sent
 #   -y            "the first evening's images 5, 9 and 10 were good": the log came over the USB cable, the temperatures settled, two
 #                 cores rested. Without it nothing is sent
-#   -r ROOT       the root's file, beside this script (default: root-frankel.img); root-registered.img, if there is one, has its apps
+#   -r ROOT       the root's file, beside this script (default: root-frankel.img); root-started.img, if there is one, has its apps
 #                 registered already and draws the Lock Screen many times sooner (SECOND-TEST.md)
 #   -d RUNS       where the logs go (default: runs beside this script)
 #
@@ -18,8 +18,9 @@
 # checks the sums (the root is 32 GB: a minute or two), serves the root (usb-disk.py, read only), saves the kernel's log from the serial
 # port, and gives the image to run.sh, which sends it with `fastboot boot`, waits for Android and fetches the log RAM kept.
 #
-# STOP: hold Power until the phone restarts, at once if it is hot to the hand. The run ends by itself otherwise. Put the phone straight into
-# the computer, no hub, and leave the cable in until Android is back.
+# STOP: if it is hot to the hand, hold Power at once until the screen goes black. Otherwise the run ends by itself, a hang too (the chip's
+# watchdog), and Power costs the log in RAM: only when the screen has stood still for long. Put the phone straight into the computer, no
+# hub, and leave the cable in until Android is back.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PATH=$PATH:/opt/homebrew/bin:/usr/local/bin

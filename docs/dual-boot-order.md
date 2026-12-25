@@ -25,6 +25,8 @@ Nothing before step 5 changes the table. Before the start: battery above 60 %, a
 
 ## 1. Android for an hour, with root (10 minutes)
 
+0. The other slot holds the same build already ([FIRST-TEST.md](../FIRST-TEST.md), the day, step 4), and automatic system updates are off. An update after this
+   point would take the root away.
 1. After `flash-all`, start Android and skip everything: no account, no fingerprint, no PIN. Turn on USB debugging, and "Always allow" for this Mac.
 2. `adb reboot bootloader`, then `fastboot flash init_boot init_boot-root.img`, then `fastboot reboot`.
    This is Google's own start image with KernelSU added. Google's goes back in step 6.
