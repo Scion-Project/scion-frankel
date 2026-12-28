@@ -100,10 +100,22 @@ anything else, Android may have given their room to its data; nothing else is br
 | what is seen | what to do |
 |---|---|
 | The cable came off or the Mac stopped during step 5 | the phone finishes by itself. Run step 5's first command again: it says `already so`, or goes on |
-| The phone went off during step 5 | start it. On images it came up with the old or the new table, always a whole one. Old: Android starts, step 5 again. New: go to step 6 |
+| The phone went off during step 5 | start it. On images it came up with the old or the new table, always a whole one. Old: Android starts, step 5 again. New: go to step 6, and then finish the table (below), before iOS is put on the phone |
 | Android does not start after step 5 | that is expected, its data has moved. Go to step 6 |
 | Android does not start after step 6 | `adb` and root are gone, fastboot is not. Recovery, "Wipe data/factory reset", once. If that does not help: ask, erase nothing else |
 | fastboot shows no partitions at all | both copies of the table are gone: never seen in any cut on images. Stop. **The one case without a tried way back** |
+
+### Finishing the table after the phone went off in step 5
+
+Android and fastboot read a table that was cut halfway, so step 6 looks right. But its two copies can still differ in how many entries they say they
+have (64 and 128), and then iOS's kernel writes nothing: its guard says `the primary and the backup say different things`. Android does not start
+between the cut and step 6, so it is finished after it: root again (step 1, 2 to 4; nothing is erased by it), then
+
+    python3 lga-split/split.py split save                     # with the same --ios as in step 5
+
+It says `the table is already so`: nothing to do. Or `nothing more: what a cut left half done is finished`, with a number: the same command with `--yes`
+and that number. Only the table's own blocks are written; the new Android's data stays, although the program says it is lost. Then Google's start image
+back (`fastboot flash init_boot init_boot-google.img`). On images only, like everything here.
 
 ## All the way back to Google's table
 
